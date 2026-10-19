@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Plus, Upload } from "lucide-react";
+import BrandFooter, { AdventurizerLogo } from "@/components/BrandFooter";
 import { Button } from "@/components/ui/button";
 import { useGpxFilesPicker } from "@/components/useGpxFilesPicker";
 import type { GpxFile } from "@/lib/doc/types";
@@ -21,7 +22,7 @@ export default function ReferenceEmptyState({
 
   return (
     <main
-      className="flex h-[100dvh] w-screen items-center justify-center p-6"
+      className="flex h-[100dvh] w-screen flex-col items-center justify-center gap-8 overflow-y-auto p-6"
       onDragOver={(e) => {
         e.preventDefault();
         setDragging(true);
@@ -39,7 +40,10 @@ export default function ReferenceEmptyState({
           dragging && "border-primary bg-accent",
         )}
       >
-        <h1 className="text-xl font-semibold">RouteLab</h1>
+        <AdventurizerLogo className="h-10" />
+        <h1 className="font-display text-3xl font-bold tracking-wide uppercase">
+          Route<span className="text-primary">Lab</span>
+        </h1>
         <p className="text-muted-foreground text-sm">
           Draw a new route on the map, or open one or more GPX files. Pick sections of a route to see distance, elevation and flat-equivalent effort,
           then import other activities to see how they would map onto it.
@@ -56,6 +60,7 @@ export default function ReferenceEmptyState({
         <p className="text-muted-foreground text-xs">or drop them here. Files stay in your browser.</p>
         {picker.error && <p className="text-destructive text-sm">{picker.error}</p>}
       </div>
+      <BrandFooter />
     </main>
   );
 }

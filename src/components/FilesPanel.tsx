@@ -14,6 +14,7 @@ import {
   Trash2,
   Undo2,
 } from "lucide-react";
+import { AdventurizerLogo } from "@/components/BrandFooter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useGpxFilesPicker } from "@/components/useGpxFilesPicker";
@@ -98,6 +99,12 @@ export default function FilesPanel({ files, activeId, canUndo, canRedo, dispatch
         if (e.dataTransfer.files?.length) picker.load(e.dataTransfer.files);
       }}
     >
+      <div className="flex items-center justify-between gap-2 px-3 pt-2">
+        <AdventurizerLogo className="h-5" />
+        <span className="font-display text-sm font-bold tracking-wide uppercase">
+          Route<span className="text-primary">Lab</span>
+        </span>
+      </div>
       <div className="flex items-center gap-1 p-1.5">
         <Button
           variant="ghost"

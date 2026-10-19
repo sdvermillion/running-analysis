@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import * as MapLibreGL from "maplibre-gl";
 import { CircleHelp, Layers, Search } from "lucide-react";
+import BrandFooter from "@/components/BrandFooter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useMap } from "@/components/ui/map";
@@ -169,6 +170,9 @@ function HelpPanel() {
           </div>
         ))}
       </dl>
+      <div className="mt-3 border-t pt-3">
+        <BrandFooter compact />
+      </div>
     </>
   );
 }

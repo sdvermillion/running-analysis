@@ -17,3 +17,5 @@ Drawing: pick **New route** (or **Extend** on an open file), click the map to ad
 Map: the layers button switches basemap (Satellite, OpenStreetMap, OpenTopoMap, CyclOSM), adds overlays (hillshade, waymarked hiking/cycling trails), colors the route by slope and toggles distance markers and 3D terrain. Search finds places; the locate control centers on you. Shortcuts: S select, E extend, N new route, W waypoint, Esc, Ctrl+Z / Ctrl+Shift+Z.
 
 Roadmap: file tools (merge, split, crop, reverse, reduce points), time/speed editing, persistence in IndexedDB.
+
+Branding: RouteLab is "by Adventurizer". The logo lives in `public/img/adventurizer_logo.svg`, app icons in `src/app/icon.png` / `apple-icon.png`, the share image in `src/app/opengraph-image.tsx` (fonts in `assets/fonts`), and the display face (Barlow Condensed, `font-display`) is set up in `src/app/layout.tsx`.

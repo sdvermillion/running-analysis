@@ -52,7 +52,7 @@ export default function ImportedRouteComparisonPanel({
   return (
     <section className={cn("flex flex-col gap-3 p-4", className)} aria-label="Imported route comparison">
       <div className="flex items-center justify-between gap-3">
-        <h3 className="text-sm font-semibold">
+        <h3 className="font-display text-base font-semibold tracking-wide uppercase">
           Imported routes <span className="text-muted-foreground font-normal">({routes.length})</span>
         </h3>
         <Popover>

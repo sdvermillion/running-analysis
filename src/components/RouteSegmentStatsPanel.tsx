@@ -58,7 +58,7 @@ export default function RouteSegmentStatsPanel({
   return (
     <section className={cn("flex flex-col gap-3 p-4", className)} aria-label="Selected section stats">
       <div className="flex items-center justify-between gap-3">
-        <h3 className="text-sm font-semibold">Selected section</h3>
+        <h3 className="font-display text-base font-semibold tracking-wide uppercase">Selected section</h3>
         <SegmentedControl
           aria-label="Pace model"
           value={activityType}
@@ -72,7 +72,7 @@ export default function RouteSegmentStatsPanel({
 
       <div className="flex flex-col gap-0.5">
         <p className="flex items-baseline gap-1.5">
-          <span className="text-2xl font-semibold tracking-tight tabular-nums">
+          <span className="font-display text-3xl font-semibold tracking-tight tabular-nums">
             {formatDistance(stats.rawDistanceKm, unit)}
           </span>
           <span className="text-muted-foreground text-sm">on the route</span>
