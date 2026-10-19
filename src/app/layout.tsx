@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
 
 export const metadata: Metadata = {
-  title: "Route Tool",
+  title: "RouteLab",
   description: "Pick a section of a GPX route, see its elevation stats, and compare other activities against it.",
 };
 

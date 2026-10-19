@@ -8,3 +8,6 @@
 next-env.d.ts
 .env*
 !.env.example
+
+# Stale vitest cache from the original standalone copy
+/route-tool/

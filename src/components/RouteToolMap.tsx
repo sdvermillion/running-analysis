@@ -3,13 +3,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as MapLibreGL from "maplibre-gl";
 import { Map, MapControls, MapMarker, MarkerContent, MarkerLabel, MapRoute, useMap } from "@/components/ui/map";
+import EditLayer, { type EditLayerProps } from "@/components/EditLayer";
 import { MapAttribution, ResizeRefitter, TerrainLayer } from "@/components/MapLayers";
 import type { ReferenceRoute } from "@/lib/referenceRoute";
 import { decimate, pointsInRange, positionAtKm } from "@/lib/routeGeometry";
 import { formatDistance, type Unit } from "@/lib/format";
 import { CLIP_PALETTE } from "@/lib/clipPalette";
+import type { GpxFile } from "@/lib/doc/types";
 import type { ImportedRouteSpan } from "@/lib/importedRoute";
-import { SATELLITE_STYLE } from "@/lib/mapStyles";
+import DistanceMarkers from "@/components/DistanceMarkers";
+import MapToolbar from "@/components/MapToolbar";
+import SlopeLayer from "@/components/SlopeLayer";
+import { buildMapStyle } from "@/lib/mapStyles";
+import type { MapViewSettings } from "@/lib/viewSettings";
 import { computeInitialCamera, currentBearing, INITIAL_PITCH, type CameraFit } from "@/lib/routeCamera";
 
 // MapRoute's `color` is a literal paint value, not a Tailwind class, so it
@@ -39,6 +45,12 @@ export interface RouteToolMapProps {
   // in clip order — drawn in the clip's own color, like the elevation chart's
   // highlight.
   importedSpans?: ImportedRouteSpan[];
+  // Other visible workspace files, drawn in their own color under the route.
+  otherFiles?: GpxFile[];
+  // Editing state and handlers; the route is read-only on the map without it.
+  edit?: EditLayerProps;
+  view: MapViewSettings;
+  onViewChange: (next: MapViewSettings) => void;
 }
 
 // Spans shorter than this (e.g. saturated at the route's end) would draw as a
@@ -61,14 +73,17 @@ function CameraController({
   const { map, isLoaded } = useMap();
   // Read at request time only — following every drag would fight the user.
   const selectionRef = useRef(selection);
+  const routeRef = useRef(route);
   useEffect(() => {
     selectionRef.current = selection;
+    routeRef.current = route;
   });
 
   useEffect(() => {
     if (!map || !isLoaded || !request) return;
     const bearing = map.getBearing();
     const pitch = map.getPitch();
+    const route = routeRef.current;
     if (request.kind === "route") {
       const { clientWidth: w, clientHeight: h } = map.getContainer();
       const routeBearing = currentBearing(route, w, h);
@@ -87,7 +102,7 @@ function CameraController({
       new MapLibreGL.LngLatBounds(coords[0], coords[0]),
     );
     map.fitBounds(bounds, { padding: SELECTION_FIT_PADDING, bearing, pitch, duration: 800, maxZoom: 14 });
-  }, [map, isLoaded, request, route]);
+  }, [map, isLoaded, request]);
 
   return null;
 }
@@ -100,10 +115,22 @@ export default function RouteToolMap({
   unit,
   hoverKm,
   importedSpans,
+  otherFiles,
+  edit,
+  view,
+  onViewChange,
 }: RouteToolMapProps) {
+  // A new style object triggers a full style reload in the map wrapper, so only
+  // rebuild it when the basemap or overlays actually change.
+  const overlayKey = view.overlays.join(",");
+  const mapStyle = useMemo(
+    () => buildMapStyle(view.basemap, new Set(overlayKey ? (overlayKey.split(",") as MapViewSettings["overlays"]) : [])),
+    [view.basemap, overlayKey],
+  );
   const hoverPoint = hoverKm === null ? null : positionAtKm(route, hoverKm);
   const containerRef = useRef<HTMLDivElement>(null);
   const [initialCamera, setInitialCamera] = useState<(CameraFit & { bearing: number }) | null>(null);
+  const routeRef = useRef(route);
 
   // Same 3D camera as GsrMap, but this map shares the screen with the bottom
   // strip, so its size isn't just the window's. Measure the real container
@@ -116,13 +143,15 @@ export default function RouteToolMap({
       const rect = entries[0]?.contentRect;
       if (!rect?.width || !rect.height) return;
       observer.disconnect();
+      const route = routeRef.current;
       const bearing = currentBearing(route, rect.width, rect.height);
       setInitialCamera({ ...computeInitialCamera(route, rect.width, rect.height, bearing, INITIAL_PITCH), bearing });
     });
     observer.observe(el);
     return () => observer.disconnect();
-    // The map is keyed by route, so this runs once per reference route.
-  }, [route]);
+    // The map is keyed by the active file, so this runs once per file; edits
+    // to the route don't re-frame the camera.
+  }, []);
 
   const fullRouteCoordinates = useMemo(
     () => decimate(route.points, FULL_ROUTE_MAX_POINTS).map(([lat, lon]): [number, number] => [lon, lat]),
@@ -157,6 +186,21 @@ export default function RouteToolMap({
     [route, importedSpans],
   );
 
+  const otherLines = useMemo(
+    () =>
+      (otherFiles ?? []).flatMap((file) =>
+        file.segments.map((seg, i) => ({
+          id: `${file.id}-${i}`,
+          color: file.color,
+          coordinates: decimate(
+            seg.map((p): [number, number] => [p.lat, p.lon]),
+            FULL_ROUTE_MAX_POINTS,
+          ).map(([lat, lon]): [number, number] => [lon, lat]),
+        })),
+      ),
+    [otherFiles],
+  );
+
   return (
     <div ref={containerRef} className="h-full w-full">
       {initialCamera && (
@@ -168,17 +212,31 @@ export default function RouteToolMap({
           pitch={INITIAL_PITCH}
           maxPitch={85}
           attributionControl={false}
-          styles={{ light: SATELLITE_STYLE, dark: SATELLITE_STYLE }}
+          styles={{ light: mapStyle, dark: mapStyle }}
         >
-          <TerrainLayer />
+          {view.terrain && <TerrainLayer />}
           <ResizeRefitter route={route} />
           <MapAttribution />
-          <MapControls showZoom showCompass showFullscreen />
+          <MapControls showZoom showCompass showLocate showFullscreen />
+          <MapToolbar view={view} onViewChange={onViewChange} hasRoute />
 
+          {otherLines.map((line) => (
+            <MapRoute
+              key={line.id}
+              id={`file-${line.id}`}
+              coordinates={line.coordinates}
+              color={line.color}
+              width={4}
+              opacity={0.85}
+              interactive={false}
+            />
+          ))}
           {/* Dark casing under the muted line keeps the full route legible over
               satellite imagery's widely varying colors/brightness. */}
-          <MapRoute id="full-route-casing" coordinates={fullRouteCoordinates} color="#0f172a" width={7} opacity={0.5} />
-          <MapRoute id="full-route" coordinates={fullRouteCoordinates} color="#e2e8f0" width={3} opacity={0.9} />
+          <MapRoute id="full-route-casing" coordinates={fullRouteCoordinates} color="#0f172a" width={7} opacity={0.5} interactive={false} />
+          {!view.slope && (
+            <MapRoute id="full-route" coordinates={fullRouteCoordinates} color="#e2e8f0" width={3} opacity={0.9} interactive={false} />
+          )}
           <MapRoute id="selection" coordinates={selectionCoordinates} color={PRIMARY_COLOR} width={6} interactive={false} />
           {/* Imported clips' converted spans, above the selection so they stay
               visible when the selection covers the same stretch. */}
@@ -216,6 +274,10 @@ export default function RouteToolMap({
                 <MarkerLabel>{pin.label}</MarkerLabel>
               </MapMarker>
             ))}
+
+          {view.slope && <SlopeLayer route={route} />}
+          {view.kmMarkers && <DistanceMarkers route={route} unit={unit} />}
+          {edit && <EditLayer {...edit} />}
 
           {/* Mirrors the elevation chart's hover crosshair. */}
           {hoverPoint && (

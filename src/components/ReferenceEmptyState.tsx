@@ -1,16 +1,22 @@
 "use client";
 
 import { useState } from "react";
-import { Upload } from "lucide-react";
+import { Plus, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useReferenceGpxPicker } from "@/components/ReferenceRouteControl";
-import type { ReadGpxResult } from "@/lib/gpx/readGpxFile";
+import { useGpxFilesPicker } from "@/components/useGpxFilesPicker";
+import type { GpxFile } from "@/lib/doc/types";
 import { cn } from "@/lib/utils";
 
-// First screen: nothing to show until a reference route is chosen. Accepts a
-// GPX by button or by dropping it anywhere on the page.
-export default function ReferenceEmptyState({ onPick }: { onPick: (gpx: ReadGpxResult) => void }) {
-  const picker = useReferenceGpxPicker(onPick);
+// First screen: nothing to show until a GPX is opened. Accepts files by button
+// or by dropping them anywhere on the page.
+export default function ReferenceEmptyState({
+  onFiles,
+  onNewRoute,
+}: {
+  onFiles: (files: GpxFile[]) => void;
+  onNewRoute: () => void;
+}) {
+  const picker = useGpxFilesPicker(onFiles, () => 0);
   const [dragging, setDragging] = useState(false);
 
   return (
@@ -24,8 +30,7 @@ export default function ReferenceEmptyState({ onPick }: { onPick: (gpx: ReadGpxR
       onDrop={(e) => {
         e.preventDefault();
         setDragging(false);
-        const file = e.dataTransfer.files?.[0];
-        if (file) picker.load(file);
+        if (e.dataTransfer.files?.length) picker.load(e.dataTransfer.files);
       }}
     >
       <div
@@ -34,17 +39,21 @@ export default function ReferenceEmptyState({ onPick }: { onPick: (gpx: ReadGpxR
           dragging && "border-primary bg-accent",
         )}
       >
-        <h1 className="text-xl font-semibold">Route Tool</h1>
+        <h1 className="text-xl font-semibold">RouteLab</h1>
         <p className="text-muted-foreground text-sm">
-          Start with a reference route. Pick sections of it to see distance, elevation and flat-equivalent effort, then
-          import other activities to see how they would map onto it.
+          Draw a new route on the map, or open one or more GPX files. Pick sections of a route to see distance, elevation and flat-equivalent effort,
+          then import other activities to see how they would map onto it.
         </p>
         {picker.input}
         <Button onClick={picker.open}>
           <Upload className="size-4" />
-          Choose a GPX file
+          Open GPX files
         </Button>
-        <p className="text-muted-foreground text-xs">or drop one here. Files stay in your browser.</p>
+        <Button variant="outline" onClick={onNewRoute}>
+          <Plus className="size-4" />
+          New route
+        </Button>
+        <p className="text-muted-foreground text-xs">or drop them here. Files stay in your browser.</p>
         {picker.error && <p className="text-destructive text-sm">{picker.error}</p>}
       </div>
     </main>

@@ -1,6 +1,6 @@
-# running-analysis
+# RouteLab
 
-A stand-alone route tool. Load a GPX as the **reference route**, drag across its elevation chart to select a section (distance, gain/loss, grade, and flat-equivalent effort via the Minetti cost-of-transport model), then import other GPX activities and see how far their effort would carry you along the reference route's terrain.
+A GPX route editor and analyser, in the spirit of [gpx.studio](https://gpx.studio/). Open one or more GPX files, manage them in the file panel (rename, recolor, reorder, duplicate, hide, export, delete, undo/redo), and use the active file as the **reference route**: drag across its elevation chart to select a section (distance, gain/loss, grade, and flat-equivalent effort via the Minetti cost-of-transport model), then import other GPX activities and see how far their effort would carry you along the reference route's terrain.
 
 Everything runs in the browser; GPX files are never uploaded.
 
@@ -11,3 +11,9 @@ npm test
 ```
 
 Next.js 16, React 19, Tailwind 4, MapLibre GL (satellite imagery and 3D terrain from free, keyless tile sources).
+
+Drawing: pick **New route** (or **Extend** on an open file), click the map to add points. Legs snap to paths/roads through [BRouter](https://brouter.de) (keyless; pick a profile or "Straight line"). Drag points to move them, click the line to add one, right-click to delete; drop waypoints with the Waypoint tool.
+
+Map: the layers button switches basemap (Satellite, OpenStreetMap, OpenTopoMap, CyclOSM), adds overlays (hillshade, waymarked hiking/cycling trails), colors the route by slope and toggles distance markers and 3D terrain. Search finds places; the locate control centers on you. Shortcuts: S select, E extend, N new route, W waypoint, Esc, Ctrl+Z / Ctrl+Shift+Z.
+
+Roadmap: file tools (merge, split, crop, reverse, reduce points), time/speed editing, persistence in IndexedDB.

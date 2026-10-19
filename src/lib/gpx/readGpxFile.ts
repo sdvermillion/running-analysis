@@ -1,4 +1,5 @@
 import { GpxParseError, parseGpx, type GpxPoint } from "./parseGpx";
+import { parseGpxDocument, type GpxDocument } from "./gpxDocument";
 
 export interface ReadGpxResult {
   // File name without its .gpx extension.
@@ -20,4 +21,20 @@ export async function readGpxFile(file: File): Promise<ReadGpxResult> {
 
 export function gpxErrorMessage(err: unknown): string {
   return err instanceof GpxParseError ? err.message : "Couldn't read that file.";
+}
+
+export interface ReadGpxDocumentResult extends GpxDocument {
+  name: string;
+}
+
+// Like readGpxFile, but keeps every segment, waypoint and timestamp for the
+// editor workspace.
+export async function readGpxDocumentFile(file: File): Promise<ReadGpxDocumentResult> {
+  let text: string;
+  try {
+    text = await file.text();
+  } catch {
+    throw new GpxParseError("Couldn't read that file.");
+  }
+  return { name: file.name.replace(/\.gpx$/i, ""), ...parseGpxDocument(text) };
 }

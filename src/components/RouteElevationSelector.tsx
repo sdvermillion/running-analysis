@@ -519,6 +519,7 @@ export default function RouteElevationSelector({
   let crosshair: React.ReactNode = null;
   if (hoverKm !== null && hoverKm >= view.startKm && hoverKm <= view.endKm) {
     const ele = elevationAtKm(route, hoverKm);
+    const grade = route.profile[Math.min(route.profile.length - 1, indexAtKm(route.profileKm, hoverKm) + 1)]?.gradientPercent ?? 0;
     const innerH = CHART_HEIGHT - PAD_Y * 2;
     const yPct = ((PAD_Y + innerH - ((ele - minEle) / (maxEle - minEle || 1)) * innerH) / CHART_HEIGHT) * 100;
     const xPct = kmToPct(hoverKm);
@@ -537,6 +538,7 @@ export default function RouteElevationSelector({
           )}
         >
           {formatDistance(hoverKm, unit)} · {formatElevation(ele, unit)}
+          {route.hasElevation && ` · ${grade >= 0 ? "+" : "−"}${Math.abs(grade).toFixed(1)}%`}
         </div>
       </div>
     );

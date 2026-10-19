@@ -9,6 +9,8 @@ export interface GpxPoint {
   lat: number;
   lon: number;
   elevationM: number | null;
+  // ISO-8601 timestamp when the source file had one (kept for round-tripping).
+  time?: string;
 }
 
 export function parseGpx(xmlText: string): GpxPoint[] {
