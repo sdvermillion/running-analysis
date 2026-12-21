@@ -1,17 +1,65 @@
 "use client";
 
-import { Info } from "lucide-react";
+import { useRef, useState } from "react";
+import { GripVertical, Info, Pencil, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { CLIP_PALETTE } from "@/lib/clipPalette";
 import { formatDistance, type Unit } from "@/lib/format";
-import { importedRouteTotalKm, type ImportedRoute, type ImportedRouteSpan } from "@/lib/importedRoute";
+import {
+  importedRouteTotalKm,
+  moveImportedRoute,
+  moveImportedRouteTo,
+  type ImportedRoute,
+  type ImportedRouteSpan,
+} from "@/lib/importedRoute";
 import { cn } from "@/lib/utils";
 
 export interface ImportedRouteComparisonPanelProps {
   routes: ImportedRoute[];
   spans: ImportedRouteSpan[];
   unit: Unit;
+  onRemove: (id: string) => void;
+  onRename: (id: string, name: string) => void;
+  onReorder: (next: ImportedRoute[]) => void;
   className?: string;
+}
+
+function RenameField({
+  route,
+  onRename,
+  onDone,
+}: {
+  route: ImportedRoute;
+  onRename: (id: string, name: string) => void;
+  onDone: () => void;
+}) {
+  const [draft, setDraft] = useState(route.name);
+  // Escape unmounts the field, which can still fire blur: don't save then.
+  const cancelled = useRef(false);
+  const commit = () => {
+    if (!cancelled.current) onRename(route.id, draft);
+    onDone();
+  };
+  return (
+    <Input
+      autoFocus
+      aria-label="Imported route name"
+      value={draft}
+      onFocus={(e) => e.currentTarget.select()}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") commit();
+        if (e.key === "Escape") {
+          cancelled.current = true;
+          onDone();
+        }
+      }}
+      className="h-7 min-w-0 flex-1 text-base sm:text-sm"
+    />
+  );
 }
 
 function efficiencyPct(mappedKm: number, rawKm: number): number | null {
@@ -58,8 +106,42 @@ export default function ImportedRouteComparisonPanel({
   routes,
   spans,
   unit,
+  onRemove,
+  onRename,
+  onReorder,
   className,
 }: ImportedRouteComparisonPanelProps) {
+  const rowRefs = useRef(new Map<string, HTMLLIElement>());
+  const handleRefs = useRef(new Map<string, HTMLButtonElement>());
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+
+  // Drag needs no library: while a handle is held, whichever row the pointer
+  // is over is the target index. Arrow keys on a focused handle move it one
+  // step, for keyboard and screen-reader users.
+  const indexUnderPointer = (clientY: number): number => {
+    const rects = routes.map((r) => rowRefs.current.get(r.id)?.getBoundingClientRect());
+    const first = rects[0];
+    const last = rects[rects.length - 1];
+    // Past either end of the list, the pointer still means "first"/"last".
+    if (first && clientY < first.top) return 0;
+    if (last && clientY > last.bottom) return routes.length - 1;
+    return rects.findIndex((rect) => rect && clientY >= rect.top && clientY <= rect.bottom);
+  };
+  const onHandlePointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!draggingId) return;
+    const target = indexUnderPointer(e.clientY);
+    if (target !== -1) onReorder(moveImportedRouteTo(routes, draggingId, target));
+  };
+  const onHandleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, id: string) => {
+    const direction = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
+    if (direction === 0) return;
+    e.preventDefault();
+    onReorder(moveImportedRoute(routes, id, direction));
+    // Re-ordering moves the row's DOM node, which can drop focus with it.
+    requestAnimationFrame(() => handleRefs.current.get(id)?.focus());
+  };
+
   const spanById = new Map(spans.map((s) => [s.id, s]));
   const totalRawKm = routes.reduce((sum, r) => sum + importedRouteTotalKm(r), 0);
   const totalMappedKm = spans.length > 0 ? spans[spans.length - 1].endKm - spans[0].startKm : 0;
@@ -84,20 +166,89 @@ export default function ImportedRouteComparisonPanel({
               given the reference route&apos;s own terrain (Minetti cost-of-transport model). Efficiency is mapped
               distance divided by the imported route&apos;s actual distance.
             </p>
+            <p className="mt-2">
+              Drag a handle, or focus it and use the arrow keys, to reorder. The order sets where each import lands.
+            </p>
           </PopoverContent>
         </Popover>
       </div>
 
-      <ul className="border-border flex flex-col border-t">
+      <ul className="border-border flex flex-col border-t" aria-label="Imported routes, in track order">
         {routes.map((route, i) => {
           const span = spanById.get(route.id);
           const rawKm = importedRouteTotalKm(route);
           const mappedKm = span ? span.endKm - span.startKm : 0;
+          const dragging = draggingId === route.id;
           return (
-            <li key={route.id} className="border-border flex flex-col gap-1 border-b py-2.5 last:border-b-0">
-              <div className="flex items-center gap-2">
+            <li
+              key={route.id}
+              ref={(el) => {
+                if (el) rowRefs.current.set(route.id, el);
+                else rowRefs.current.delete(route.id);
+              }}
+              className={cn("border-border flex flex-col gap-1 border-b py-2.5 last:border-b-0", dragging && "bg-muted")}
+            >
+              {/* A fixed-height first line, so swapping the name for the rename field doesn't move anything. */}
+              <div className="flex h-7 items-center gap-2">
+                {routes.length > 1 && (
+                  <button
+                    type="button"
+                    ref={(el) => {
+                      if (el) handleRefs.current.set(route.id, el);
+                      else handleRefs.current.delete(route.id);
+                    }}
+                    aria-label={`Reorder ${route.name} — drag, or use the up and down arrow keys`}
+                    title="Drag to reorder"
+                    onPointerDown={(e) => {
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      setDraggingId(route.id);
+                    }}
+                    onPointerMove={onHandlePointerMove}
+                    onPointerUp={() => setDraggingId(null)}
+                    onPointerCancel={() => setDraggingId(null)}
+                    onKeyDown={(e) => onHandleKeyDown(e, route.id)}
+                    className={cn(
+                      "text-muted-foreground hover:text-foreground focus-visible:ring-ring -mr-1 -ml-1 shrink-0 touch-none rounded p-0.5 outline-none focus-visible:ring-2",
+                      dragging ? "cursor-grabbing" : "cursor-grab",
+                    )}
+                  >
+                    <GripVertical className="size-[18px]" />
+                  </button>
+                )}
                 <ClipBadge index={i} />
-                <span className="min-w-0 flex-1 truncate font-semibold">{route.name}</span>
+                {renaming === route.id ? (
+                  <RenameField route={route} onRename={onRename} onDone={() => setRenaming(null)} />
+                ) : (
+                  <>
+                    <span
+                      className="min-w-0 flex-1 truncate font-semibold"
+                      title={route.name}
+                      onDoubleClick={() => setRenaming(route.id)}
+                    >
+                      {route.name}
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      onClick={() => setRenaming(route.id)}
+                      aria-label={`Rename ${route.name}`}
+                      title="Rename"
+                      className="text-muted-foreground shrink-0"
+                    >
+                      <Pencil className="size-3.5" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      onClick={() => onRemove(route.id)}
+                      aria-label={`Remove ${route.name}`}
+                      title="Remove"
+                      className="text-muted-foreground hover:text-destructive shrink-0"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </Button>
+                  </>
+                )}
                 <span className="eyebrow border-border text-muted-foreground rounded-[3px] border px-1.5 text-2xs sm:hidden">
                   {route.activityType}
                 </span>

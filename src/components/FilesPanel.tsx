@@ -22,8 +22,6 @@ export interface FilesPanelProps {
   unit: Unit;
   // The "Import route" control, rendered as the panel's primary action.
   importControl?: React.ReactNode;
-  // The imported routes (rename, reorder, remove), listed under the files.
-  importedList?: React.ReactNode;
 }
 
 function RenameInput({
@@ -61,7 +59,7 @@ function RenameInput({
 // visibility, rename, recolor, reorder, duplicate, export and delete, and
 // import routes to compare. Rendered in a floating card on larger screens and
 // in the top bar's Files popover on phones.
-export function FilesPanelBody({ files, activeId, canUndo, canRedo, dispatch, totalKm, unit, importControl, importedList }: FilesPanelProps) {
+export function FilesPanelBody({ files, activeId, canUndo, canRedo, dispatch, totalKm, unit, importControl }: FilesPanelProps) {
   const picker = useGpxFilesPicker((added) => dispatch({ type: "add", files: added }), () => files.length);
   const [renaming, setRenaming] = useState<string | null>(null);
   const active = files.find((f) => f.id === activeId) ?? null;
@@ -174,15 +172,6 @@ export function FilesPanelBody({ files, activeId, canUndo, canRedo, dispatch, to
           <Button variant="ghost" size="icon-xs" aria-label="Delete" onClick={() => dispatch({ type: "remove", id: active.id })}>
             <Trash2 />
           </Button>
-        </div>
-      )}
-
-      {importedList && (
-        <div className="mt-3 flex min-h-0 flex-col border-t pt-3">
-          <h4 className="eyebrow text-muted-foreground mb-1 text-xs" title="Order sets where each import lands on the reference route">
-            Imported routes
-          </h4>
-          <div className="max-h-[22vh] min-h-[3.5rem] overflow-y-auto [scrollbar-width:thin]">{importedList}</div>
         </div>
       )}
 

@@ -9,7 +9,6 @@ import MobileStatsDrawer from "@/components/MobileStatsDrawer";
 import RouteChartToolbar, { type Range } from "@/components/RouteChartToolbar";
 import LockupPanel from "@/components/LockupPanel";
 import ImportRouteControl from "@/components/ImportRouteControl";
-import ImportedRouteList from "@/components/ImportedRouteList";
 import ImportedRouteLayer from "@/components/ImportedRouteLayer";
 import dynamic from "next/dynamic";
 import FilesPanel, { FilesPanelBody } from "@/components/FilesPanel";
@@ -253,7 +252,16 @@ function RouteWorkspace({
     onImportedRoutesChange((rs) => renameImportedRoute(rs, id, name));
 
   const hasImports = importedRoutes.length > 0;
-  const comparison = <ImportedRouteComparisonPanel routes={importedRoutes} spans={importedSpans} unit={unit} />;
+  const comparison = (
+    <ImportedRouteComparisonPanel
+      routes={importedRoutes}
+      spans={importedSpans}
+      unit={unit}
+      onRemove={removeImportedRoute}
+      onRename={renameImportedRoutes}
+      onReorder={onImportedRoutesChange}
+    />
+  );
   const segmentStats = (
     <RouteSegmentStatsPanel
       stats={stats}
@@ -272,16 +280,7 @@ function RouteWorkspace({
       onAdd={addImportedRoute}
     />
   );
-  const importedList = hasImports ? (
-    <ImportedRouteList
-      routes={importedRoutes}
-      unit={unit}
-      onRemove={removeImportedRoute}
-      onRename={renameImportedRoutes}
-      onReorder={onImportedRoutesChange}
-    />
-  ) : null;
-  const filesProps = { files, activeId, canUndo, canRedo, dispatch, totalKm, unit, importControl, importedList };
+  const filesProps = { files, activeId, canUndo, canRedo, dispatch, totalKm, unit, importControl };
 
   return (
     // 100dvh (not h-screen/100vh) so a mobile browser's dynamic address-bar
@@ -292,7 +291,7 @@ function RouteWorkspace({
     <div
       className={cn(
         "relative flex h-[100dvh] w-screen flex-col overflow-hidden sm:block",
-        hasImports ? "sm:[--chart-h:18.25rem]" : "sm:[--chart-h:12.75rem]",
+        hasImports ? "sm:[--chart-h:19rem]" : "sm:[--chart-h:12.75rem]",
       )}
     >
       <div className="relative min-h-[45%] flex-1 sm:absolute sm:inset-0 sm:min-h-0">
