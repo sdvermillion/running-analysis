@@ -1,25 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import {
-  ChevronDown,
-  ChevronUp,
-  Copy,
-  Download,
-  Eye,
-  EyeOff,
-  FolderOpen,
-  Pencil,
-  Redo2,
-  Trash2,
-  Undo2,
-} from "lucide-react";
-import { AdventurizerLogo } from "@/components/BrandFooter";
+import { ChevronDown, ChevronUp, Copy, Download, Eye, EyeOff, FolderOpen, Pencil, Redo2, Trash2, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useGpxFilesPicker } from "@/components/useGpxFilesPicker";
 import { FILE_COLORS, type WorkspaceAction } from "@/lib/doc/workspace";
 import { filePoints, type GpxFile } from "@/lib/doc/types";
+import { formatDistance, type Unit } from "@/lib/format";
 import { downloadGpx } from "@/lib/gpx/serializeGpx";
 import { cn } from "@/lib/utils";
 
@@ -29,35 +17,27 @@ export interface FilesPanelProps {
   canUndo: boolean;
   canRedo: boolean;
   dispatch: React.Dispatch<WorkspaceAction>;
+  // Length of the active (reference) file.
+  totalKm: number;
+  unit: Unit;
+  // The "Import route" control, rendered as the panel's primary action.
+  importControl?: React.ReactNode;
 }
 
-function FileName({ file, dispatch }: { file: GpxFile; dispatch: React.Dispatch<WorkspaceAction> }) {
-  const [draft, setDraft] = useState<string | null>(null);
+function RenameInput({
+  file,
+  dispatch,
+  onDone,
+}: {
+  file: GpxFile;
+  dispatch: React.Dispatch<WorkspaceAction>;
+  onDone: () => void;
+}) {
+  const [draft, setDraft] = useState(file.name);
   const commit = () => {
-    if (draft !== null) dispatch({ type: "rename", id: file.id, name: draft });
-    setDraft(null);
+    dispatch({ type: "rename", id: file.id, name: draft });
+    onDone();
   };
-
-  if (draft === null) {
-    return (
-      <>
-        <span className="min-w-0 flex-1 truncate text-sm" title={file.name}>
-          {file.name}
-        </span>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label={`Rename ${file.name}`}
-          onClick={(e) => {
-            e.stopPropagation();
-            setDraft(file.name);
-          }}
-        >
-          <Pencil />
-        </Button>
-      </>
-    );
-  }
   return (
     <Input
       autoFocus
@@ -68,24 +48,147 @@ function FileName({ file, dispatch }: { file: GpxFile; dispatch: React.Dispatch<
       onBlur={commit}
       onKeyDown={(e) => {
         if (e.key === "Enter") commit();
-        if (e.key === "Escape") setDraft(null);
+        if (e.key === "Escape") onDone();
       }}
-      className="h-6 min-w-0 flex-1 text-base sm:text-sm"
+      className="h-7 min-w-0 flex-1 text-base sm:text-sm"
     />
   );
 }
 
-// Left-hand file list: choose which file is the active (analysed, edited) one,
-// toggle visibility, rename, recolor, reorder, duplicate, export and delete.
-export default function FilesPanel({ files, activeId, canUndo, canRedo, dispatch }: FilesPanelProps) {
-  const [open, setOpen] = useState(() => window.matchMedia("(min-width: 640px)").matches);
+// The Files card's content: choose the active (analysed, edited) file, toggle
+// visibility, rename, recolor, reorder, duplicate, export and delete, and
+// import routes to compare. Rendered in a floating card on larger screens and
+// in the top bar's Files popover on phones.
+export function FilesPanelBody({ files, activeId, canUndo, canRedo, dispatch, totalKm, unit, importControl }: FilesPanelProps) {
   const picker = useGpxFilesPicker((added) => dispatch({ type: "add", files: added }), () => files.length);
-  const [dragging, setDragging] = useState(false);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const active = files.find((f) => f.id === activeId) ?? null;
 
+  return (
+    <div className="flex flex-col">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h3 className="eyebrow text-muted-foreground text-sm">Files</h3>
+        <div className="flex items-center gap-1">
+          {/* Phones have no tool strip room for these. */}
+          <Button variant="ghost" size="icon-sm" aria-label="Undo" disabled={!canUndo} onClick={() => dispatch({ type: "undo" })} className="sm:hidden">
+            <Undo2 />
+          </Button>
+          <Button variant="ghost" size="icon-sm" aria-label="Redo" disabled={!canRedo} onClick={() => dispatch({ type: "redo" })} className="sm:hidden">
+            <Redo2 />
+          </Button>
+          <Button variant="outline" size="sm" disabled={!active} onClick={() => active && downloadGpx(active)}>
+            <Download />
+            Export
+          </Button>
+        </div>
+      </div>
+
+      <ul className="flex max-h-[40vh] min-h-0 flex-col gap-1.5 overflow-y-auto">
+        {files.map((file, i) => {
+          const isActive = file.id === activeId;
+          return (
+            <li key={file.id}>
+              <div
+                role="button"
+                tabIndex={0}
+                aria-current={isActive}
+                className={cn(
+                  "flex cursor-pointer items-center gap-3 rounded-sm px-3 py-2.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                  isActive ? "bg-secondary" : "hover:bg-secondary/60",
+                )}
+                onClick={() => dispatch({ type: "setActive", id: file.id })}
+                onKeyDown={(e) => {
+                  if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+                    e.preventDefault();
+                    dispatch({ type: "setActive", id: file.id });
+                  }
+                }}
+              >
+                <button
+                  type="button"
+                  aria-label={`Change color of ${file.name}`}
+                  title="Change colour"
+                  className="-my-2.5 -ml-3 flex w-5 shrink-0 self-stretch items-center justify-center"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const next = FILE_COLORS[(FILE_COLORS.indexOf(file.color) + 1) % FILE_COLORS.length];
+                    dispatch({ type: "setColor", id: file.id, color: next });
+                  }}
+                >
+                  <span className="block w-1.5 self-stretch rounded-[3px] h-9" style={{ backgroundColor: file.color }} />
+                </button>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  {renaming === file.id ? (
+                    <RenameInput file={file} dispatch={dispatch} onDone={() => setRenaming(null)} />
+                  ) : (
+                    <span className="min-w-0 truncate text-[15px] font-semibold" title={file.name}>
+                      {file.name}
+                    </span>
+                  )}
+                  <span className="font-display text-muted-foreground text-[13px] tabular-nums">
+                    {isActive
+                      ? `${formatDistance(totalKm, unit)} · reference route`
+                      : `${filePoints(file).length.toLocaleString()} pts`}
+                  </span>
+                </span>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-8"
+                  aria-label={file.visible ? `Hide ${file.name}` : `Show ${file.name}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    dispatch({ type: "setVisible", id: file.id, visible: !file.visible });
+                  }}
+                >
+                  {file.visible ? <Eye /> : <EyeOff />}
+                </Button>
+              </div>
+              {isActive && (
+                <div className="flex items-center justify-end gap-0.5 px-1 pt-1">
+                  <Button variant="ghost" size="icon-xs" aria-label={`Rename ${file.name}`} onClick={() => setRenaming(file.id)}>
+                    <Pencil />
+                  </Button>
+                  <Button variant="ghost" size="icon-xs" aria-label="Move up" disabled={i === 0} onClick={() => dispatch({ type: "move", id: file.id, toIndex: i - 1 })}>
+                    <ChevronUp />
+                  </Button>
+                  <Button variant="ghost" size="icon-xs" aria-label="Move down" disabled={i === files.length - 1} onClick={() => dispatch({ type: "move", id: file.id, toIndex: i + 1 })}>
+                    <ChevronDown />
+                  </Button>
+                  <Button variant="ghost" size="icon-xs" aria-label="Duplicate" onClick={() => dispatch({ type: "duplicate", id: file.id, newId: crypto.randomUUID() })}>
+                    <Copy />
+                  </Button>
+                  <Button variant="ghost" size="icon-xs" aria-label="Delete" onClick={() => dispatch({ type: "remove", id: file.id })}>
+                    <Trash2 />
+                  </Button>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+
+      <div className="mt-2.5 flex flex-col gap-1.5">
+        {importControl}
+        {picker.input}
+        <Button variant="ghost" size="sm" className="text-muted-foreground justify-center" onClick={picker.open}>
+          <FolderOpen />
+          Open GPX files
+        </Button>
+        {picker.error && <p className="text-destructive text-xs">{picker.error}</p>}
+      </div>
+    </div>
+  );
+}
+
+// The floating Files card (sm and up).
+export default function FilesPanel(props: FilesPanelProps) {
+  const [dragging, setDragging] = useState(false);
+  const picker = useGpxFilesPicker((added) => props.dispatch({ type: "add", files: added }), () => props.files.length);
   return (
     <div
       className={cn(
-        "bg-card/95 text-card-foreground absolute top-3 left-3 z-10 flex max-h-[calc(100%-1.5rem)] w-64 flex-col rounded-xl border shadow-md backdrop-blur",
+        "panel animate-in fade-in-0 slide-in-from-left-2 absolute top-24 left-[92px] z-10 w-[300px] p-4 max-sm:hidden",
         dragging && "ring-primary ring-2",
       )}
       onDragOver={(e) => {
@@ -99,115 +202,7 @@ export default function FilesPanel({ files, activeId, canUndo, canRedo, dispatch
         if (e.dataTransfer.files?.length) picker.load(e.dataTransfer.files);
       }}
     >
-      <div className="flex items-center justify-between gap-2 px-3 pt-2">
-        <AdventurizerLogo className="h-5" />
-        <span className="font-display text-sm font-bold tracking-wide uppercase">
-          Route<span className="text-primary">Lab</span>
-        </span>
-      </div>
-      <div className="flex items-center gap-1 p-1.5">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="flex-1 justify-start font-semibold"
-          aria-expanded={open}
-          onClick={() => setOpen((o) => !o)}
-        >
-          {open ? <ChevronUp /> : <ChevronDown />}
-          Files ({files.length})
-        </Button>
-        <Button variant="ghost" size="icon-sm" aria-label="Undo" disabled={!canUndo} onClick={() => dispatch({ type: "undo" })}>
-          <Undo2 />
-        </Button>
-        <Button variant="ghost" size="icon-sm" aria-label="Redo" disabled={!canRedo} onClick={() => dispatch({ type: "redo" })}>
-          <Redo2 />
-        </Button>
-      </div>
-
-      {open && (
-        <>
-          <ul className="flex min-h-0 flex-col gap-0.5 overflow-y-auto border-t p-1.5">
-            {files.map((file, i) => {
-              const active = file.id === activeId;
-              return (
-                <li
-                  key={file.id}
-                  className={cn("rounded-lg border border-transparent", active && "bg-accent border-border")}
-                >
-                  <div
-                    role="button"
-                    tabIndex={0}
-                    aria-current={active}
-                    className="flex cursor-pointer items-center gap-1 px-1.5 py-1"
-                    onClick={() => dispatch({ type: "setActive", id: file.id })}
-                    onKeyDown={(e) => {
-                      if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
-                        e.preventDefault();
-                        dispatch({ type: "setActive", id: file.id });
-                      }
-                    }}
-                  >
-                    <button
-                      type="button"
-                      aria-label={`Change color of ${file.name}`}
-                      className="size-3.5 shrink-0 rounded-full border border-white/70 shadow-sm"
-                      style={{ backgroundColor: file.color }}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        const next = FILE_COLORS[(FILE_COLORS.indexOf(file.color) + 1) % FILE_COLORS.length];
-                        dispatch({ type: "setColor", id: file.id, color: next });
-                      }}
-                    />
-                    <FileName file={file} dispatch={dispatch} />
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label={file.visible ? `Hide ${file.name}` : `Show ${file.name}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        dispatch({ type: "setVisible", id: file.id, visible: !file.visible });
-                      }}
-                    >
-                      {file.visible ? <Eye /> : <EyeOff />}
-                    </Button>
-                  </div>
-                  {active && (
-                    <div className="flex items-center gap-0.5 px-1.5 pb-1">
-                      <span className="text-muted-foreground mr-auto text-xs">
-                        {filePoints(file).length.toLocaleString()} pts
-                        {file.waypoints.length > 0 && ` · ${file.waypoints.length} wpt`}
-                      </span>
-                      <Button variant="ghost" size="icon-xs" aria-label="Move up" disabled={i === 0} onClick={() => dispatch({ type: "move", id: file.id, toIndex: i - 1 })}>
-                        <ChevronUp />
-                      </Button>
-                      <Button variant="ghost" size="icon-xs" aria-label="Move down" disabled={i === files.length - 1} onClick={() => dispatch({ type: "move", id: file.id, toIndex: i + 1 })}>
-                        <ChevronDown />
-                      </Button>
-                      <Button variant="ghost" size="icon-xs" aria-label="Duplicate" onClick={() => dispatch({ type: "duplicate", id: file.id, newId: crypto.randomUUID() })}>
-                        <Copy />
-                      </Button>
-                      <Button variant="ghost" size="icon-xs" aria-label="Export GPX" onClick={() => downloadGpx(file)}>
-                        <Download />
-                      </Button>
-                      <Button variant="ghost" size="icon-xs" aria-label="Delete" onClick={() => dispatch({ type: "remove", id: file.id })}>
-                        <Trash2 />
-                      </Button>
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-          <div className="border-t p-1.5">
-            {picker.input}
-            <Button variant="outline" size="sm" className="w-full" onClick={picker.open}>
-              <FolderOpen />
-              Open GPX files
-            </Button>
-            {picker.error && <p className="text-destructive mt-1.5 text-xs">{picker.error}</p>}
-          </div>
-        </>
-      )}
+      <FilesPanelBody {...props} />
     </div>
   );
 }

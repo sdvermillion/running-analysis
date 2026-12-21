@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ChevronDown, Info } from "lucide-react";
+import DistanceInput from "@/components/DistanceInput";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { cn } from "@/lib/utils";
@@ -15,23 +16,39 @@ export interface RouteSegmentStatsPanelProps {
   activityType: "run" | "walk";
   onActivityTypeChange: (next: "run" | "walk") => void;
   unit: Unit;
+  range: { startKm: number; endKm: number };
+  totalKm: number;
+  onRangeChange: (next: { startKm: number; endKm: number }) => void;
   className?: string;
 }
 
-function StatRow({ label, value }: { label: string; value: string }) {
+// "7.5 km" -> ["7.5", "km"]; "+193 m" -> ["+193", "m"]; "0.9%" -> ["0.9%", ""]
+function splitUnit(text: string): [string, string] {
+  const i = text.lastIndexOf(" ");
+  return i === -1 ? [text, ""] : [text.slice(0, i), text.slice(i + 1)];
+}
+
+function Stat({ label, value, info }: { label: string; value: string; info?: React.ReactNode }) {
+  const [number, unit] = splitUnit(value);
   return (
-    <div className="flex items-baseline justify-between gap-3 py-0.5 text-sm">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="font-medium tabular-nums">{value}</dd>
+    <div className="border-foreground border-t-2 py-3">
+      <div className="eyebrow text-muted-foreground flex items-center gap-1 text-xs">
+        {label}
+        {info}
+      </div>
+      <div className="mt-0.5 flex items-baseline gap-1.5">
+        <span className="font-display text-display max-sm:text-[2rem] font-bold tabular-nums">{number}</span>
+        {unit && <span className="text-muted-foreground text-sm">{unit}</span>}
+      </div>
     </div>
   );
 }
 
-function StatGroup({ title, children }: { title: string; children: React.ReactNode }) {
+function DetailRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex flex-col">
-      <h4 className="text-muted-foreground mb-1 text-[11px] font-semibold tracking-wide uppercase">{title}</h4>
-      <dl>{children}</dl>
+    <div className="flex items-baseline justify-between gap-3 py-0.5 text-sm">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="font-medium tabular-nums">{value}</dd>
     </div>
   );
 }
@@ -41,24 +58,26 @@ function signed(value: number, digits = 0): string {
   return value > 0 ? `+${rounded}` : rounded;
 }
 
-// Leads with the answer the tool exists for — how hard the selected section
-// is compared to flat ground — then the supporting elevation/grade detail.
-// On phones the detail collapses behind a toggle so the chart keeps room.
+// The selected section, answered as four big numbers — distance, climbing,
+// grade and how far it feels on flat ground — with the rest (net change,
+// loss, steepest) one click away. Exact start/end live here too.
 export default function RouteSegmentStatsPanel({
   stats,
   activityType,
   onActivityTypeChange,
   unit,
+  range,
+  totalKm,
+  onRangeChange,
   className,
 }: RouteSegmentStatsPanelProps) {
-  const [detailsOpen, setDetailsOpen] = useState(false);
-  const effortPct =
-    stats.rawDistanceKm > 0 ? Math.round((stats.effectiveFlatDistanceKm / stats.rawDistanceKm - 1) * 100) : 0;
+  const [moreOpen, setMoreOpen] = useState(false);
+  const clamp = (km: number) => Math.max(0, Math.min(totalKm, km));
 
   return (
-    <section className={cn("flex flex-col gap-3 p-4", className)} aria-label="Selected section stats">
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="font-display text-base font-semibold tracking-wide uppercase">Selected section</h3>
+    <section className={cn("flex flex-col", className)} aria-label="Selected section stats">
+      <div className="flex items-start justify-between gap-3">
+        <h3 className="eyebrow text-sm">Selected section</h3>
         <SegmentedControl
           aria-label="Pace model"
           value={activityType}
@@ -69,40 +88,45 @@ export default function RouteSegmentStatsPanel({
           ]}
         />
       </div>
+      <p className="font-display text-muted-foreground mt-0.5 mb-2 text-sm tabular-nums sm:hidden">
+        {formatDistance(range.startKm, unit)} → {formatDistance(range.endKm, unit)}
+      </p>
+      <div className="font-display text-muted-foreground mt-1 mb-2.5 flex items-center gap-1.5 text-sm tabular-nums max-sm:hidden">
+        <DistanceInput
+          label={`Section start (${unit})`}
+          valueKm={range.startKm}
+          unit={unit}
+          className="h-7 w-16 px-1.5 text-sm max-sm:w-20"
+          onCommit={(km) => onRangeChange({ startKm: Math.min(clamp(km), range.endKm), endKm: range.endKm })}
+        />
+        <span aria-hidden>→</span>
+        <DistanceInput
+          label={`Section end (${unit})`}
+          valueKm={range.endKm}
+          unit={unit}
+          className="h-7 w-16 px-1.5 text-sm max-sm:w-20"
+          onCommit={(km) => onRangeChange({ startKm: range.startKm, endKm: Math.max(clamp(km), range.startKm) })}
+        />
+        <span>{unit}</span>
+      </div>
 
-      <div className="flex flex-col gap-0.5">
-        <p className="flex items-baseline gap-1.5">
-          <span className="font-display text-3xl font-semibold tracking-tight tabular-nums">
-            {formatDistance(stats.rawDistanceKm, unit)}
-          </span>
-          <span className="text-muted-foreground text-sm">on the route</span>
-        </p>
-        <p className="flex flex-wrap items-center gap-x-1.5 text-sm">
-          <span>
-            feels like{" "}
-            <span className="font-semibold tabular-nums">{formatDistance(stats.effectiveFlatDistanceKm, unit)}</span>{" "}
-            flat
-          </span>
-          {stats.rawDistanceKm > 0 && (
-            <span
-              className={cn(
-                "rounded-full px-1.5 py-0.5 text-xs font-semibold tabular-nums",
-                effortPct > 0 ? "bg-amber-100 text-amber-900" : "bg-emerald-100 text-emerald-900",
-              )}
-            >
-              {effortPct > 0 ? "+" : ""}
-              {effortPct}%
-            </span>
-          )}
+      <div className="grid grid-cols-2 gap-x-6 sm:block">
+      <Stat label="Distance" value={formatDistance(stats.rawDistanceKm, unit)} />
+      <Stat label="Elevation gain" value={formatElevation(stats.totalGainM, unit, { signed: true })} />
+      <Stat label="Average grade" value={`${signed(stats.avgGradePercent, 1)}%`} />
+      <Stat
+        label="Flat-equivalent effort"
+        value={formatDistance(stats.effectiveFlatDistanceKm, unit)}
+        info={
           <Popover>
             <PopoverTrigger
-              className="text-muted-foreground hover:text-foreground focus-visible:ring-ring -m-1 inline-flex rounded-full p-1 outline-none focus-visible:ring-2"
+              className="text-muted-foreground hover:text-foreground focus-visible:ring-ring -m-1 inline-flex rounded-full p-1 outline-none focus-visible:ring-2 max-sm:-m-3.5 max-sm:p-3.5"
               aria-label="What is flat-equivalent distance?"
             >
               <Info className="size-3.5" />
             </PopoverTrigger>
             <PopoverContent>
-              <p>
+              <p className="font-sans text-sm tracking-normal normal-case">
                 Flat-equivalent distance is how far you&apos;d go on flat ground for the same effort as this section —
                 climbs cost more, gentle descents less (the Minetti cost-of-transport model for{" "}
                 {activityType === "run" ? "running" : "walking"}).
@@ -111,43 +135,39 @@ export default function RouteSegmentStatsPanel({
                 href={BLOG_POST_URL}
                 target="_blank"
                 rel="noreferrer noopener"
-                className="text-primary mt-2 inline-block font-medium underline-offset-2 hover:underline"
+                className="text-primary mt-2 inline-block font-sans text-sm font-medium tracking-normal normal-case underline-offset-2 hover:underline"
               >
                 How it works
               </a>
             </PopoverContent>
           </Popover>
-        </p>
+        }
+      />
       </div>
 
       <button
         type="button"
-        onClick={() => setDetailsOpen((o) => !o)}
-        aria-expanded={detailsOpen}
-        className="text-muted-foreground hover:text-foreground flex items-center gap-1 self-start text-xs font-medium sm:hidden"
+        onClick={() => setMoreOpen((o) => !o)}
+        aria-expanded={moreOpen}
+        className="text-muted-foreground hover:text-foreground border-foreground flex min-h-11 items-center gap-1 border-t-2 text-xs font-medium sm:min-h-9"
       >
-        {detailsOpen ? "Hide details" : "Elevation & grade details"}
-        <ChevronDown className={cn("size-3.5 transition-transform", detailsOpen && "rotate-180")} />
+        {moreOpen ? "Fewer details" : "Elevation & grade details"}
+        <ChevronDown className={cn("size-3.5 transition-transform", moreOpen && "rotate-180")} />
       </button>
-
-      <div className={cn("flex-col gap-3 sm:flex", detailsOpen ? "flex" : "hidden")}>
-        <StatGroup title="Elevation">
-          <StatRow
+      {moreOpen && (
+        <dl className="pb-2">
+          <DetailRow
             label="Start → end"
             value={`${formatElevation(stats.startElevationM, unit)} → ${formatElevation(stats.endElevationM, unit)}`}
           />
-          <StatRow label="Net change" value={formatElevation(stats.netElevationChangeM, unit, { signed: true })} />
-          <StatRow label="Total gain" value={formatElevation(stats.totalGainM, unit, { signed: true })} />
-          <StatRow label="Total loss" value={formatElevation(-stats.totalLossM, unit)} />
-        </StatGroup>
-        <StatGroup title="Grade">
-          <StatRow label="Average" value={`${signed(stats.avgGradePercent, 1)}%`} />
-          <StatRow
+          <DetailRow label="Net change" value={formatElevation(stats.netElevationChangeM, unit, { signed: true })} />
+          <DetailRow label="Total loss" value={formatElevation(-stats.totalLossM, unit)} />
+          <DetailRow
             label="Steepest"
             value={`${signed(stats.maxGradePercent, 1)}%${stats.maxGradePercent >= 0 ? " ↑" : " ↓"}`}
           />
-        </StatGroup>
-      </div>
+        </dl>
+      )}
     </section>
   );
 }

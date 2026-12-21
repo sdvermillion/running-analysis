@@ -1,6 +1,6 @@
 "use client";
 
-import { MapPin, MousePointer2, PenLine, Plus, Trash2 } from "lucide-react";
+import { MapPin, MousePointer2, PenLine, Plus, Redo2, Route, Trash2, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { Tool } from "@/components/EditLayer";
@@ -20,6 +20,8 @@ export interface ToolPaletteProps {
   onSelectWaypoint: (index: number | null) => void;
   status: string | null;
   dispatch: React.Dispatch<WorkspaceAction>;
+  canUndo?: boolean;
+  canRedo?: boolean;
 }
 
 const HINTS: Record<Tool, string> = {
@@ -29,6 +31,12 @@ const HINTS: Record<Tool, string> = {
   waypoint: "Click the map to drop a waypoint.",
 };
 
+const STRIP_BUTTON =
+  "flex size-11 shrink-0 items-center justify-center rounded-sm outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-[18px]";
+
+// The vertical tool strip down the left edge: Select, Extend, New route and
+// Waypoint, then the routing profile and undo/redo. Hints, waypoint editing
+// and routing errors float beside the Files panel.
 export default function ToolPalette({
   tool,
   onToolChange,
@@ -39,47 +47,60 @@ export default function ToolPalette({
   onSelectWaypoint,
   status,
   dispatch,
+  canUndo,
+  canRedo,
 }: ToolPaletteProps) {
   const editable = !!file && file.segments.length === 1;
   const waypoint = file && selectedWaypoint !== null ? file.waypoints[selectedWaypoint] : undefined;
 
-  const tools: { value: Tool; label: string; icon: React.ReactNode; disabled?: boolean; title?: string }[] = [
-    { value: "select", label: "Select", icon: <MousePointer2 /> },
+  const tools: { value: Tool; label: string; key: string; icon: React.ReactNode; disabled?: boolean; title?: string }[] = [
+    { value: "select", label: "Select", key: "S", icon: <MousePointer2 /> },
     {
       value: "draw",
-      label: "Extend",
+      label: "Extend route",
+      key: "E",
       icon: <PenLine />,
       disabled: !editable,
       title: editable ? undefined : "Needs an open file with a single segment",
     },
-    { value: "new", label: "New route", icon: <Plus /> },
-    { value: "waypoint", label: "Waypoint", icon: <MapPin />, disabled: !file },
+    { value: "new", label: "New route", key: "N", icon: <Plus /> },
+    { value: "waypoint", label: "Waypoint", key: "W", icon: <MapPin />, disabled: !file },
   ];
 
+  const floatingCard =
+    "panel animate-in fade-in-0 absolute z-10 p-2 max-sm:fixed max-sm:top-[calc(max(0.75rem,env(safe-area-inset-top))+7rem)] max-sm:right-16 max-sm:left-[4.5rem] sm:top-24 sm:left-[408px] sm:max-w-[360px]";
+
   return (
-    <div className="pointer-events-none absolute top-3 right-14 left-3 z-10 flex justify-center sm:left-72">
-      <div className="bg-card/95 text-card-foreground pointer-events-auto flex max-w-full flex-col gap-1.5 rounded-xl border p-1.5 shadow-md backdrop-blur">
-        <div className="flex flex-wrap items-center gap-1">
-          {tools.map((t) => (
-            <Button
-              key={t.value}
-              size="sm"
-              variant={tool === t.value ? "default" : "ghost"}
-              disabled={t.disabled}
-              title={t.title}
-              aria-pressed={tool === t.value}
-              onClick={() => onToolChange(t.value)}
-            >
-              {t.icon}
-              <span className={cn("hidden sm:inline")}>{t.label}</span>
-              <span className="sr-only sm:hidden">{t.label}</span>
-            </Button>
-          ))}
+    <>
+      <div className="panel animate-in fade-in-0 slide-in-from-left-2 absolute top-[calc(max(0.75rem,env(safe-area-inset-top))+3.75rem)] left-[max(0.75rem,env(safe-area-inset-left))] z-10 flex flex-col gap-1 p-1.5 sm:top-24 sm:left-6">
+        {tools.map((t) => (
+          <button
+            key={t.value}
+            type="button"
+            title={t.title ?? `${t.label} (${t.key})`}
+            aria-label={`${t.label} (${t.key})`}
+            aria-pressed={tool === t.value}
+            disabled={t.disabled}
+            onClick={() => onToolChange(t.value)}
+            className={cn(
+              STRIP_BUTTON,
+              tool === t.value ? "bg-primary text-primary-foreground" : "text-foreground hover:bg-muted",
+            )}
+          >
+            {t.icon}
+          </button>
+        ))}
+        <div className="bg-border my-0.5 h-px" aria-hidden />
+        {/* The native picker sits invisibly over the icon: one control on
+            every screen size, and the OS picker on phones. */}
+        <div className="text-foreground hover:bg-muted relative flex size-11 shrink-0 items-center justify-center rounded-sm">
+          <Route className="pointer-events-none size-[18px]" aria-hidden />
           <select
             aria-label="Routing profile"
+            title={`Routing profile: ${ROUTING_PROFILES.find((p) => p.value === profile)?.label ?? ""}`}
             value={profile}
             onChange={(e) => onProfileChange(e.target.value as RoutingProfile)}
-            className="bg-background h-7 rounded-lg border px-1.5 text-base sm:text-[0.8rem]"
+            className="focus-visible:ring-ring/50 absolute inset-0 size-full cursor-pointer rounded-sm text-base opacity-0 focus-visible:opacity-100 focus-visible:ring-3"
           >
             {ROUTING_PROFILES.map((p) => (
               <option key={p.value} value={p.value}>
@@ -88,44 +109,78 @@ export default function ToolPalette({
             ))}
           </select>
         </div>
-
-        {waypoint && file && selectedWaypoint !== null ? (
-          <div className="flex items-center gap-1">
-            <Input
-              aria-label="Waypoint name"
-              placeholder="Name"
-              value={waypoint.name}
-              onChange={(e) =>
-                dispatch({ type: "updateWaypoint", id: file.id, index: selectedWaypoint, patch: { name: e.target.value } })
-              }
-              className="h-7 min-w-0 flex-1 text-base sm:text-sm"
-            />
-            <Input
-              aria-label="Waypoint description"
-              placeholder="Description"
-              value={waypoint.desc ?? ""}
-              onChange={(e) =>
-                dispatch({ type: "updateWaypoint", id: file.id, index: selectedWaypoint, patch: { desc: e.target.value } })
-              }
-              className="hidden h-7 min-w-0 flex-1 text-base sm:block sm:text-sm"
-            />
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Delete waypoint"
-              onClick={() => {
-                dispatch({ type: "removeWaypoint", id: file.id, index: selectedWaypoint });
-                onSelectWaypoint(null);
-              }}
+        {canUndo !== undefined && (
+          <>
+            <div className="bg-border my-0.5 h-px max-sm:hidden" aria-hidden />
+            <button
+              type="button"
+              aria-label="Undo"
+              title="Undo (Ctrl+Z)"
+              disabled={!canUndo}
+              onClick={() => dispatch({ type: "undo" })}
+              className={cn(STRIP_BUTTON, "text-foreground hover:bg-muted max-sm:hidden")}
             >
-              <Trash2 />
-            </Button>
-          </div>
-        ) : (
-          <p className="text-muted-foreground px-1 text-xs">{HINTS[tool]}</p>
+              <Undo2 />
+            </button>
+            <button
+              type="button"
+              aria-label="Redo"
+              title="Redo (Ctrl+Shift+Z)"
+              disabled={!canRedo}
+              onClick={() => dispatch({ type: "redo" })}
+              className={cn(STRIP_BUTTON, "text-foreground hover:bg-muted max-sm:hidden")}
+            >
+              <Redo2 />
+            </button>
+          </>
         )}
-        {status && <p className="text-destructive px-1 text-xs">{status}</p>}
       </div>
-    </div>
+
+      {waypoint && file && selectedWaypoint !== null ? (
+        <div className={cn(floatingCard, "flex items-center gap-1")}>
+          <Input
+            aria-label="Waypoint name"
+            placeholder="Name"
+            value={waypoint.name}
+            onChange={(e) =>
+              dispatch({ type: "updateWaypoint", id: file.id, index: selectedWaypoint, patch: { name: e.target.value } })
+            }
+            className="h-8 min-w-0 flex-1 text-base sm:text-sm"
+          />
+          <Input
+            aria-label="Waypoint description"
+            placeholder="Description"
+            value={waypoint.desc ?? ""}
+            onChange={(e) =>
+              dispatch({ type: "updateWaypoint", id: file.id, index: selectedWaypoint, patch: { desc: e.target.value } })
+            }
+            className="hidden h-8 min-w-0 flex-1 text-base sm:block sm:text-sm"
+          />
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Delete waypoint"
+            onClick={() => {
+              dispatch({ type: "removeWaypoint", id: file.id, index: selectedWaypoint });
+              onSelectWaypoint(null);
+            }}
+          >
+            <Trash2 />
+          </Button>
+        </div>
+      ) : (
+        <p
+          className={cn(
+            floatingCard,
+            "text-muted-foreground px-3 py-1.5 text-xs max-lg:hidden max-sm:sr-only",
+          )}
+        >
+          {HINTS[tool]}
+        </p>
+      )}
+      {status && (
+        <p className={cn(floatingCard, "text-destructive top-[9.5rem] px-3 py-1.5 text-xs sm:top-36")}>{status}</p>
+      )}
+    </>
   );
 }

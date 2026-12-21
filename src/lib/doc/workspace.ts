@@ -2,7 +2,7 @@ import type { GpxPoint } from "@/lib/gpx/parseGpx";
 import type { GpxFile, GpxWaypoint } from "./types";
 
 // Per-file line colors on the map, cycled by add order.
-export const FILE_COLORS = ["#e34234", "#0ea5e9", "#f59e0b", "#10b981", "#d946ef", "#6366f1"];
+export const FILE_COLORS = ["#e03910", "#0ea5e9", "#f59e0b", "#10b981", "#d946ef", "#6366f1"];
 
 const HISTORY_LIMIT = 100;
 
