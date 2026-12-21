@@ -23,11 +23,27 @@ function EfficiencyBadge({ pct }: { pct: number | null }) {
   return (
     <span
       className={cn(
-        "rounded-full px-1.5 py-0.5 text-xs font-semibold tabular-nums",
-        pct >= 100 ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900",
+        "font-display rounded-full px-2 py-0.5 text-[13px] font-semibold tabular-nums",
+        pct >= 100 ? "bg-success text-success-foreground" : "bg-warning text-warning-foreground",
       )}
     >
       {pct}%
+    </span>
+  );
+}
+
+export function ClipBadge({ index, className }: { index: number; className?: string }) {
+  const palette = CLIP_PALETTE[index % CLIP_PALETTE.length];
+  return (
+    <span
+      className={cn(
+        "flex size-[18px] shrink-0 items-center justify-center rounded-full text-xs font-bold text-black",
+        palette.dot,
+        className,
+      )}
+      aria-hidden
+    >
+      {index + 1}
     </span>
   );
 }
@@ -50,17 +66,17 @@ export default function ImportedRouteComparisonPanel({
   const totalPct = efficiencyPct(totalMappedKm, totalRawKm);
 
   return (
-    <section className={cn("flex flex-col gap-3 p-4", className)} aria-label="Imported route comparison">
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="font-display text-base font-semibold tracking-wide uppercase">
+    <section className={cn("flex flex-col pb-3", className)} aria-label="Imported route comparison">
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <h3 className="eyebrow text-sm">
           Imported routes <span className="text-muted-foreground font-normal">({routes.length})</span>
         </h3>
         <Popover>
           <PopoverTrigger
-            className="text-muted-foreground hover:text-foreground focus-visible:ring-ring -m-1 inline-flex rounded-full p-1 outline-none focus-visible:ring-2"
+            className="text-muted-foreground hover:text-foreground focus-visible:ring-ring -m-1 inline-flex rounded-full p-1 outline-none focus-visible:ring-2 max-sm:-m-3.5 max-sm:p-3.5"
             aria-label="What is mapped distance?"
           >
-            <Info className="size-3.5" />
+            <Info className="size-4" />
           </PopoverTrigger>
           <PopoverContent>
             <p>
@@ -72,41 +88,50 @@ export default function ImportedRouteComparisonPanel({
         </Popover>
       </div>
 
-      <ul className="flex flex-col gap-2">
+      <ul className="border-border flex flex-col border-t">
         {routes.map((route, i) => {
-          const palette = CLIP_PALETTE[i % CLIP_PALETTE.length];
           const span = spanById.get(route.id);
           const rawKm = importedRouteTotalKm(route);
           const mappedKm = span ? span.endKm - span.startKm : 0;
           return (
-            <li key={route.id} className="flex flex-col gap-0.5 text-sm">
-              <div className="flex items-center gap-1.5">
-                <span className={cn("size-2 shrink-0 rounded-full", palette.dot)} aria-hidden />
-                <span className="min-w-0 flex-1 truncate font-medium">{route.name}</span>
+            <li key={route.id} className="border-border flex flex-col gap-1 border-b py-2.5 last:border-b-0">
+              <div className="flex items-center gap-2">
+                <ClipBadge index={i} />
+                <span className="min-w-0 flex-1 truncate font-semibold">{route.name}</span>
+                <span className="eyebrow border-border text-muted-foreground rounded-[3px] border px-1.5 text-2xs sm:hidden">
+                  {route.activityType}
+                </span>
                 <EfficiencyBadge pct={efficiencyPct(mappedKm, rawKm)} />
               </div>
-              <div className="text-muted-foreground flex items-baseline gap-1.5 pl-3.5 text-xs">
-                <span className="tabular-nums">{formatDistance(rawKm, unit)}</span>
-                <span>→</span>
-                <span className="tabular-nums">{formatDistance(mappedKm, unit)}</span>
-                <span>on the route</span>
+              <div className="flex items-center gap-2 text-sm">
+                <span className="font-display tabular-nums">
+                  <span className="font-semibold">{formatDistance(rawKm, unit)}</span>
+                  <span className="text-muted-foreground mx-1.5">→</span>
+                  <span className="font-semibold">{formatDistance(mappedKm, unit)}</span>
+                  <span className="text-muted-foreground ml-1.5 font-sans text-sm">on the route</span>
+                </span>
+                <span className="eyebrow border-border text-muted-foreground ml-auto rounded-[3px] border px-1.5 text-2xs max-sm:hidden">
+                  {route.activityType}
+                </span>
               </div>
             </li>
           );
         })}
       </ul>
 
-      {routes.length > 1 && (
-        <div className="mt-1 flex items-center justify-between gap-3 border-t pt-2 text-sm">
-          <span className="text-muted-foreground">Total</span>
-          <span className="flex items-baseline gap-1.5">
-            <span className="font-semibold tabular-nums">{formatDistance(totalRawKm, unit)}</span>
-            <span className="text-muted-foreground">→</span>
-            <span className="font-semibold tabular-nums">{formatDistance(totalMappedKm, unit)}</span>
-            <EfficiencyBadge pct={totalPct} />
-          </span>
-        </div>
-      )}
+      <div className="border-foreground flex items-center justify-between gap-3 border-t-2 pt-3">
+        <span className="eyebrow text-muted-foreground text-xs">Total</span>
+        <span className="flex items-center gap-2">
+          <span className="font-display text-xl leading-none font-bold tabular-nums">{formatDistance(totalRawKm, unit)}</span>
+          <span className="text-muted-foreground">→</span>
+          <span className="font-display text-xl leading-none font-bold tabular-nums">{formatDistance(totalMappedKm, unit)}</span>
+          <EfficiencyBadge pct={totalPct} />
+        </span>
+      </div>
+      <p className="text-muted-foreground mt-3 text-sm max-sm:hidden">
+        Mapped distance is how far each effort carries you along this route&apos;s own terrain. Efficiency is mapped
+        distance divided by actual distance.
+      </p>
     </section>
   );
 }

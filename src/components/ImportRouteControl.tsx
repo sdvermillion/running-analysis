@@ -9,42 +9,61 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { buildGradientProfile } from "@/lib/gpx/buildProfile";
 import { gpxErrorMessage, readGpxFile } from "@/lib/gpx/readGpxFile";
 import type { ImportedRoute } from "@/lib/importedRoute";
-import type { Unit } from "@/lib/format";
+import { formatDistance, formatElevation, type Unit } from "@/lib/format";
 import type { RouteGradientPoint } from "@/lib/routeProfile";
+import { cn } from "@/lib/utils";
 
 export interface ImportRouteControlProps {
   imported: ImportedRoute[];
   unit: Unit;
+  // The reference route's name, for the explanation.
+  referenceName?: string;
   onAdd: (route: ImportedRoute) => void;
   onRemove: (id: string) => void;
   onReorder: (next: ImportedRoute[]) => void;
 }
 
-type PendingGpx = { fileName: string; profile: RouteGradientPoint[]; hasElevation: boolean };
+type Pending = { fileName: string; profile: RouteGradientPoint[]; hasElevation: boolean };
 
-type Phase =
-  | { kind: "idle" }
-  | { kind: "gpxParsed"; pending: PendingGpx }
-  | { kind: "error"; message: string };
+function summarize(pending: Pending, unit: Unit): string {
+  const km = pending.profile.length ? pending.profile[pending.profile.length - 1].km : 0;
+  let gain = 0;
+  for (let i = 1; i < pending.profile.length; i++) {
+    const d = pending.profile[i].elevationM - pending.profile[i - 1].elevationM;
+    if (d > 0) gain += d;
+  }
+  return pending.hasElevation
+    ? `${formatDistance(km, unit)} · ${formatElevation(gain, unit, { signed: true })} · elevation found`
+    : `${formatDistance(km, unit)} · no elevation data, treated as flat`;
+}
 
-export default function ImportRouteControl({ imported, unit, onAdd, onRemove, onReorder }: ImportRouteControlProps) {
+export default function ImportRouteControl({ imported, unit, referenceName, onAdd, onRemove, onReorder }: ImportRouteControlProps) {
   const [open, setOpen] = useState(false);
-  const [phase, setPhase] = useState<Phase>({ kind: "idle" });
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [activityType, setActivityType] = useState<"run" | "walk">("run");
+  const [dragging, setDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const reset = () => setPhase({ kind: "idle" });
+  const reset = () => {
+    setPending(null);
+    setError(null);
+  };
 
   const handleFile = async (file: File) => {
     try {
       const { name, points } = await readGpxFile(file);
       const { profile, hasElevation } = buildGradientProfile(points);
-      setPhase({ kind: "gpxParsed", pending: { fileName: name, profile, hasElevation } });
+      setPending({ fileName: name, profile, hasElevation });
+      setError(null);
     } catch (err) {
-      setPhase({ kind: "error", message: gpxErrorMessage(err) });
+      setPending(null);
+      setError(gpxErrorMessage(err));
     }
   };
 
-  const confirmGpx = (pending: PendingGpx, activityType: "run" | "walk") => {
+  const add = () => {
+    if (!pending) return;
     onAdd({
       id: crypto.randomUUID(),
       name: pending.fileName,
@@ -53,7 +72,6 @@ export default function ImportRouteControl({ imported, unit, onAdd, onRemove, on
       profile: pending.profile,
       hasElevation: pending.hasElevation,
     });
-    setOpen(false);
     reset();
   };
 
@@ -65,96 +83,88 @@ export default function ImportRouteControl({ imported, unit, onAdd, onRemove, on
         if (!next) reset();
       }}
     >
-      <PopoverTrigger render={<Button variant="outline" size="sm" />}>
-        <Upload className="size-3.5" />
+      <PopoverTrigger render={<Button size="lg" className="h-11 w-full text-[15px] font-semibold" />}>
+        <Upload />
         Import route
       </PopoverTrigger>
-      <PopoverContent className="w-80">
-        <h4 className="text-sm font-semibold">Import an activity to compare</h4>
+      <PopoverContent side="right" align="start" sideOffset={16} className="w-[26rem] p-5">
+        <h4 className="eyebrow text-sm">Import route</h4>
+        <p className="text-muted-foreground mt-1 text-sm">
+          Add an activity to see how far its effort would carry you along {referenceName ?? "the reference route"}. Files
+          stay in your browser.
+        </p>
 
-        {phase.kind === "idle" && (
-          <div className="mt-3 flex flex-col gap-2">
-            {imported.length > 0 && (
-              <div className="border-b pb-2">
-                <ImportedRouteList routes={imported} unit={unit} onRemove={onRemove} onReorder={onReorder} />
-              </div>
-            )}
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".gpx"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) handleFile(file);
-                e.target.value = "";
-              }}
-            />
-            <Button variant="outline" size="sm" onClick={() => fileInputRef.current?.click()}>
-              Upload GPX file
-            </Button>
-          </div>
-        )}
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".gpx"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) handleFile(file);
+            e.target.value = "";
+          }}
+        />
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragging(false);
+            const file = e.dataTransfer.files?.[0];
+            if (file) handleFile(file);
+          }}
+          className={cn(
+            "border-input hover:bg-muted mt-3 flex min-h-16 w-full items-center gap-3.5 rounded-lg border-2 border-dashed px-4 py-3 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+            dragging && "border-primary bg-muted",
+          )}
+        >
+          <Upload className="size-5 shrink-0" />
+          {pending ? (
+            <span className="min-w-0">
+              <span className="block truncate font-semibold">{pending.fileName}</span>
+              <span className="font-display text-muted-foreground block text-sm tabular-nums">{summarize(pending, unit)}</span>
+            </span>
+          ) : (
+            <span className="text-muted-foreground text-sm">Choose a GPX file, or drop one here</span>
+          )}
+        </button>
+        {error && <p className="text-destructive mt-2 text-sm">{error}</p>}
 
-        {phase.kind === "gpxParsed" && (
-          <GpxTypePicker
-            pending={phase.pending}
-            onConfirm={(type) => confirmGpx(phase.pending, type)}
-            onCancel={reset}
-          />
-        )}
-
-        {phase.kind === "error" && (
-          <div className="mt-3 flex flex-col gap-2">
-            <p className="text-destructive text-xs">{phase.message}</p>
-            <Button variant="outline" size="sm" onClick={reset}>
-              Try again
-            </Button>
-          </div>
-        )}
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-function GpxTypePicker({
-  pending,
-  onConfirm,
-  onCancel,
-}: {
-  pending: PendingGpx;
-  onConfirm: (type: "run" | "walk") => void;
-  onCancel: () => void;
-}) {
-  const [activityType, setActivityType] = useState<"run" | "walk">("run");
-  return (
-    <div className="mt-3 flex flex-col gap-3">
-      <div>
-        <p className="text-sm font-medium">{pending.fileName}</p>
-        {!pending.hasElevation && (
-          <p className="text-muted-foreground text-xs">Elevation data wasn&apos;t available — treated as flat.</p>
-        )}
-      </div>
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-muted-foreground text-xs">Which activity was this?</span>
+        <h5 className="eyebrow text-muted-foreground mt-4 mb-1.5 text-xs">Activity type</h5>
         <SegmentedControl
           aria-label="Activity type"
+          fill
+          size="default"
           value={activityType}
           onValueChange={setActivityType}
           options={[
-            { value: "walk", label: "Walk" },
             { value: "run", label: "Run" },
+            { value: "walk", label: "Walk" },
           ]}
         />
-      </div>
-      <div className="flex justify-end gap-2">
-        <Button variant="ghost" size="sm" onClick={onCancel}>
-          Cancel
+        <p className="text-muted-foreground mt-2 text-sm">
+          Running and walking use different cost curves, so each import is priced with its own type.
+        </p>
+        <Button size="lg" className="mt-3 h-11 w-full text-[15px] font-semibold" disabled={!pending} onClick={add}>
+          Add to track
         </Button>
-        <Button size="sm" onClick={() => onConfirm(activityType)}>
-          Add to timeline
-        </Button>
-      </div>
-    </div>
+
+        {imported.length > 0 && (
+          <>
+            <h5 className="eyebrow text-muted-foreground mt-5 mb-1 text-xs">In track order</h5>
+            <ImportedRouteList routes={imported} unit={unit} onRemove={onRemove} onReorder={onReorder} />
+            <p className="text-muted-foreground mt-3 text-sm">
+              Drag a handle, or use the arrow keys, to reorder. Order sets where each import lands.
+            </p>
+          </>
+        )}
+      </PopoverContent>
+    </Popover>
   );
 }

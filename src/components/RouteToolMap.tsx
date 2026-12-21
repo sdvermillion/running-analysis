@@ -20,7 +20,7 @@ import { computeInitialCamera, currentBearing, INITIAL_PITCH, type CameraFit } f
 
 // MapRoute's `color` is a literal paint value, not a Tailwind class, so it
 // can't reference the --primary CSS variable directly.
-const PRIMARY_COLOR = "#e34234";
+const PRIMARY_COLOR = "#e03910";
 
 // The full-route line is drawn from a strided copy — a long GPX can have
 // hundreds of thousands of points, far more than a line layer needs.
@@ -34,6 +34,8 @@ export interface CameraRequest {
 }
 
 export interface RouteToolMapProps {
+  // Phones: the Files panel content, shown from the top bar.
+  filesPanel?: React.ReactNode;
   route: ReferenceRoute;
   startKm: number;
   endKm: number;
@@ -119,6 +121,7 @@ export default function RouteToolMap({
   edit,
   view,
   onViewChange,
+  filesPanel,
 }: RouteToolMapProps) {
   // A new style object triggers a full style reload in the map wrapper, so only
   // rebuild it when the basemap or overlays actually change.
@@ -217,8 +220,14 @@ export default function RouteToolMap({
           {view.terrain && <TerrainLayer />}
           <ResizeRefitter route={route} />
           <MapAttribution />
-          <MapControls showZoom showCompass showLocate showFullscreen />
-          <MapToolbar view={view} onViewChange={onViewChange} hasRoute />
+          <MapControls
+            showZoom
+            showCompass
+            showLocate
+            showFullscreen
+            className="max-sm:right-3 max-sm:bottom-24 sm:right-[22rem] sm:bottom-[calc(var(--chart-h,0px)+1.5rem)]"
+          />
+          <MapToolbar view={view} onViewChange={onViewChange} hasRoute filesPanel={filesPanel} />
 
           {otherLines.map((line) => (
             <MapRoute
@@ -233,13 +242,33 @@ export default function RouteToolMap({
           ))}
           {/* Dark casing under the muted line keeps the full route legible over
               satellite imagery's widely varying colors/brightness. */}
-          <MapRoute id="full-route-casing" coordinates={fullRouteCoordinates} color="#0f172a" width={7} opacity={0.5} interactive={false} />
+          <MapRoute
+            id="full-route-casing"
+            coordinates={fullRouteCoordinates}
+            color="#0f172a"
+            width={spanLines.length > 0 ? 9 : 7}
+            opacity={spanLines.length > 0 ? 0.9 : 0.5}
+            interactive={false}
+          />
           {!view.slope && (
-            <MapRoute id="full-route" coordinates={fullRouteCoordinates} color="#e2e8f0" width={3} opacity={0.9} interactive={false} />
+            <MapRoute id="full-route" coordinates={fullRouteCoordinates} color="#ffffff" width={spanLines.length > 0 ? 5 : 3} opacity={spanLines.length > 0 ? 1 : 0.9} interactive={false} />
           )}
-          <MapRoute id="selection" coordinates={selectionCoordinates} color={PRIMARY_COLOR} width={6} interactive={false} />
+          {spanLines.length === 0 && (
+            <MapRoute id="selection" coordinates={selectionCoordinates} color={PRIMARY_COLOR} width={6} interactive={false} />
+          )}
           {/* Imported clips' converted spans, above the selection so they stay
               visible when the selection covers the same stretch. */}
+          {spanLines.map((line) => (
+            <MapRoute
+              key={`casing-${line.id}`}
+              id={`imported-casing-${line.id}`}
+              coordinates={line.coordinates}
+              color="#0f172a"
+              width={10}
+              opacity={0.9}
+              interactive={false}
+            />
+          ))}
           {spanLines.map((line) => (
             <MapRoute
               key={line.id}
@@ -251,6 +280,36 @@ export default function RouteToolMap({
               interactive={false}
             />
           ))}
+          {/* One numbered pin where each import's effort ends on the route, and a
+              callout for where the whole sequence lands. */}
+          {(importedSpans ?? []).map((span, i) => {
+            if (span.endKm - span.startKm < MIN_SPAN_KM) return null;
+            const at = positionAtKm(route, span.endKm);
+            if (!at) return null;
+            const last = i === (importedSpans?.length ?? 0) - 1;
+            return (
+              <MapMarker key={span.id} longitude={at.lon} latitude={at.lat}>
+                <MarkerContent>
+                  <div className="relative">
+                    <div
+                      className="border-foreground flex size-6 items-center justify-center rounded-full border-2 text-xs font-bold text-black"
+                      style={{ backgroundColor: CLIP_PALETTE[i % CLIP_PALETTE.length].hex }}
+                    >
+                      {i + 1}
+                    </div>
+                    {last && (
+                      <div className="panel text-foreground pointer-events-none absolute top-8 left-1/2 flex -translate-x-1/2 items-baseline gap-2 px-3 py-1.5 whitespace-nowrap shadow-marker">
+                        <span className="eyebrow text-muted-foreground text-2xs">All imports land at</span>
+                        <span className="font-display text-lg leading-none font-bold tabular-nums">
+                          {formatDistance(span.endKm, unit)}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </MarkerContent>
+              </MapMarker>
+            );
+          })}
           <CameraController route={route} request={cameraRequest} selection={selectionCoordinates} />
 
           {/* Selection ends — white-ringed brand-color pins so the chosen
@@ -267,7 +326,7 @@ export default function RouteToolMap({
               <MapMarker key={pin.key} longitude={pin.coord[0]} latitude={pin.coord[1]}>
                 <MarkerContent>
                   <div
-                    className="size-4 rounded-full border-[3px] border-white shadow-md"
+                    className="size-4 rounded-full border-[3px] border-marker-ring shadow-marker"
                     style={{ backgroundColor: PRIMARY_COLOR }}
                   />
                 </MarkerContent>
@@ -283,7 +342,7 @@ export default function RouteToolMap({
           {hoverPoint && (
             <MapMarker longitude={hoverPoint.lon} latitude={hoverPoint.lat}>
               <MarkerContent>
-                <div className="size-3.5 rounded-full border-2 border-white bg-slate-900 shadow-md" />
+                <div className="size-3.5 rounded-full border-2 border-marker-ring bg-label shadow-marker" />
               </MarkerContent>
             </MapMarker>
           )}

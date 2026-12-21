@@ -7,10 +7,11 @@ import RouteSegmentStatsPanel from "@/components/RouteSegmentStatsPanel";
 import ImportedRouteComparisonPanel from "@/components/ImportedRouteComparisonPanel";
 import MobileStatsDrawer from "@/components/MobileStatsDrawer";
 import RouteChartToolbar, { type Range } from "@/components/RouteChartToolbar";
+import LockupPanel from "@/components/LockupPanel";
 import ImportRouteControl from "@/components/ImportRouteControl";
 import ImportedRouteLayer from "@/components/ImportedRouteLayer";
 import dynamic from "next/dynamic";
-import FilesPanel from "@/components/FilesPanel";
+import FilesPanel, { FilesPanelBody } from "@/components/FilesPanel";
 import ToolPalette, { type ToolPaletteProps } from "@/components/ToolPalette";
 import type { EditLayerProps, Tool } from "@/components/EditLayer";
 import type { RoutingProfile } from "@/lib/routing/routing";
@@ -19,7 +20,8 @@ import { DEFAULT_VIEW, type MapViewSettings } from "@/lib/viewSettings";
 import ReferenceEmptyState from "@/components/ReferenceEmptyState";
 import type { CameraRequest } from "@/components/RouteToolMap";
 import { computeSegmentStats } from "@/lib/routeSegmentStats";
-import { importedSequenceSpans, type ImportedRoute } from "@/lib/importedRoute";
+import { importedRouteTotalKm, importedSequenceSpans, type ImportedRoute } from "@/lib/importedRoute";
+import { cn } from "@/lib/utils";
 import { buildReferenceRoute, type ReferenceRoute } from "@/lib/referenceRoute";
 import type { GpxFile } from "@/lib/doc/types";
 import { initialWorkspace, workspaceReducer, type WorkspaceAction } from "@/lib/doc/workspace";
@@ -30,6 +32,13 @@ const DraftMapView = dynamic(() => import("@/components/DraftMapView"), {
   ssr: false,
   loading: () => <div className="bg-muted h-[100dvh] w-screen" />,
 });
+
+const SLOPE_LEGEND = [
+  { label: "0–3%", swatch: "bg-slope-1" },
+  { label: "3–6%", swatch: "bg-slope-2" },
+  { label: "6–9%", swatch: "bg-slope-3" },
+  { label: "9%+", swatch: "bg-slope-4" },
+];
 
 // Zoom step for the toolbar's +/− buttons.
 const ZOOM_STEP = 1.6;
@@ -231,6 +240,7 @@ function RouteWorkspace({
   const addImportedRoute = (imported: ImportedRoute) => onImportedRoutesChange((rs) => [...rs, imported]);
   const removeImportedRoute = (id: string) => onImportedRoutesChange((rs) => rs.filter((r) => r.id !== id));
 
+  const hasImports = importedRoutes.length > 0;
   const comparison = <ImportedRouteComparisonPanel routes={importedRoutes} spans={importedSpans} unit={unit} />;
   const segmentStats = (
     <RouteSegmentStatsPanel
@@ -238,15 +248,36 @@ function RouteWorkspace({
       activityType={activityType}
       onActivityTypeChange={setActivityType}
       unit={unit}
+      range={range}
+      totalKm={totalKm}
+      onRangeChange={setRange}
     />
   );
+  const importControl = (
+    <ImportRouteControl
+      referenceName={route.name}
+      imported={importedRoutes}
+      unit={unit}
+      onAdd={addImportedRoute}
+      onRemove={removeImportedRoute}
+      onReorder={onImportedRoutesChange}
+    />
+  );
+  const filesProps = { files, activeId, canUndo, canRedo, dispatch, totalKm, unit, importControl };
 
   return (
     // 100dvh (not h-screen/100vh) so a mobile browser's dynamic address-bar
     // chrome can't push the bottom strip past the visible, non-scrollable
-    // (overflow-hidden) viewport.
-    <div className="relative flex h-[100dvh] w-screen flex-col overflow-hidden">
-      <div className="relative min-h-[45%] flex-1">
+    // (overflow-hidden) viewport. From sm up the map fills the whole screen and
+    // every panel floats over it; --chart-h is how much of the bottom the
+    // elevation card covers, so map controls and attribution sit above it.
+    <div
+      className={cn(
+        "relative flex h-[100dvh] w-screen flex-col overflow-hidden sm:block",
+        hasImports ? "sm:[--chart-h:18.25rem]" : "sm:[--chart-h:12.75rem]",
+      )}
+    >
+      <div className="relative min-h-[45%] flex-1 sm:absolute sm:inset-0 sm:min-h-0">
         <RouteToolMapLoader
           route={route}
           startKm={range.startKm}
@@ -259,76 +290,74 @@ function RouteWorkspace({
           edit={edit}
           view={view}
           onViewChange={onViewChange}
+          filesPanel={<FilesPanelBody {...filesProps} />}
         />
-        <ToolPalette {...palette} />
-        <FilesPanel files={files} activeId={activeId} canUndo={canUndo} canRedo={canRedo} dispatch={dispatch} />
+        <LockupPanel className="absolute top-[max(0.75rem,env(safe-area-inset-top))] left-[max(0.75rem,env(safe-area-inset-left))] z-10 sm:top-6 sm:left-6" />
+        <ToolPalette {...palette} canUndo={canUndo} canRedo={canRedo} />
+        <FilesPanel {...filesProps} />
 
-        {/* Anchored inside the map's own box (not by a hardcoded offset) so
-            it always opens from the exact seam with the strip below,
-            whatever that strip's content-driven height turns out to be. */}
+        {/* Desktop: the section stats (or the imported-routes comparison) as a
+            card down the right edge. */}
+        <div className="panel animate-in fade-in-0 slide-in-from-right-2 absolute top-24 right-6 z-10 max-h-[calc(100%-var(--chart-h)-7.5rem)] w-80 overflow-y-auto px-5 pt-4 pb-1 max-sm:hidden">
+          {hasImports ? comparison : segmentStats}
+        </div>
+
+        {/* Phones: the same content in a pull-up sheet over the map, anchored
+            inside the map's own box so it always opens from the exact seam with
+            the chart below. */}
         <MobileStatsDrawer
-          label={importedRoutes.length > 0 ? "imported routes" : "selected section"}
+          label={hasImports ? "imported routes" : "selected section"}
           peek={
-            importedRoutes.length > 0 ? (
-              `${importedRoutes.length} imported route${importedRoutes.length === 1 ? "" : "s"} compared`
+            hasImports ? (
+              `${importedRoutes.length} import${importedRoutes.length === 1 ? "" : "s"} · ${formatDistance(importedRoutes.reduce((t, r) => t + importedRouteTotalKm(r), 0), unit)} → ${formatDistance(importedSpans.length ? importedSpans[importedSpans.length - 1].endKm - importedSpans[0].startKm : 0, unit)} on the route`
             ) : (
-              <>
-                {formatDistance(stats.rawDistanceKm, unit)} selected{" "}
-                <span className="text-muted-foreground font-normal">
-                  · feels like {formatDistance(stats.effectiveFlatDistanceKm, unit)} flat
-                </span>
-              </>
+              `${formatDistance(stats.rawDistanceKm, unit)} · feels like ${formatDistance(stats.effectiveFlatDistanceKm, unit)} flat`
             )
           }
         >
-          {importedRoutes.length > 0 ? comparison : segmentStats}
+          <div className="px-4 pt-3">{hasImports ? comparison : segmentStats}</div>
         </MobileStatsDrawer>
       </div>
-      {/* Phones: map → chart (the main control), sized to its own (fixed,
-          non-interactive) content instead of a dvh fraction — any slack goes
-          to the map above rather than sitting empty below the imported-route
-          track. The stats panel lives in the map's overlay sheet, not stacked
-          here.
-          max-h-[55%] + overflow-y-auto is a fallback for short phones where
-          that content doesn't fit in the 55% left over after the map's own
-          min-h-[45%] — it scrolls instead of the map shrinking further or
-          this getting clipped by the outer overflow-hidden.
-          sm+: stats beside the chart in a fixed-height strip. */}
-      <div className="bg-card text-card-foreground flex max-h-[55%] flex-col overflow-y-auto border-t sm:h-[320px] sm:max-h-none sm:flex-row sm:overflow-visible">
-        <div className="hidden sm:order-1 sm:flex sm:w-80 sm:shrink-0 sm:flex-col sm:overflow-y-auto sm:border-r">
-          {importedRoutes.length > 0 ? comparison : segmentStats}
+
+      {/* The elevation card. Phones: a flat strip under the map. sm+: a floating
+          card along the bottom. */}
+      <div className="bg-card text-card-foreground border-t max-sm:max-h-[55%] max-sm:overflow-y-auto max-sm:pb-[env(safe-area-inset-bottom)] sm:panel sm:animate-in sm:fade-in-0 sm:slide-in-from-bottom-2 sm:absolute sm:right-6 sm:bottom-6 sm:left-6 sm:z-10 sm:border-t-0">
+        <div className="flex items-center gap-4 px-5 pt-3 max-sm:justify-end max-sm:px-2 max-sm:pt-1">
+          <h3 className="eyebrow text-muted-foreground min-w-0 truncate text-xs max-sm:hidden">
+            {hasImports ? `${route.name} · Elevation, with imported efforts mapped on` : "Elevation · coloured by slope"}
+          </h3>
+          <div className="ml-auto flex items-center gap-4">
+            {hasImports ? (
+              <p className="text-muted-foreground text-xs max-lg:hidden">Drag the lower track to slide where the imports start</p>
+            ) : (
+              <ul className="text-muted-foreground flex items-center gap-3 text-xs max-lg:hidden" aria-label="Slope colours">
+                {SLOPE_LEGEND.map((l) => (
+                  <li key={l.label} className="flex items-center gap-1.5">
+                    <span className={cn("size-2.5 rounded-[2px]", l.swatch)} aria-hidden />
+                    {l.label}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <RouteChartToolbar
+              unit={unit}
+              onUnitChange={onUnitChange}
+              onZoomIn={() => chartRef.current?.zoomBy(1 / ZOOM_STEP)}
+              onZoomOut={() => chartRef.current?.zoomBy(ZOOM_STEP)}
+              onFitSelection={() => frame(range)}
+              onReset={() => {
+                setRange({ startKm: 0, endKm: totalKm });
+                chartRef.current?.reset();
+                setCameraRequest({ kind: "route", id: Date.now() });
+              }}
+            />
+          </div>
         </div>
-        <div className="flex min-w-0 flex-1 flex-col sm:order-2 sm:overflow-visible">
-          <RouteChartToolbar
-            range={range}
-            totalKm={totalKm}
-            unit={unit}
-            onUnitChange={onUnitChange}
-            onRangeChange={setRange}
-            onZoomIn={() => chartRef.current?.zoomBy(1 / ZOOM_STEP)}
-            onZoomOut={() => chartRef.current?.zoomBy(ZOOM_STEP)}
-            onFitSelection={() => frame(range)}
-            onReset={() => {
-              setRange({ startKm: 0, endKm: totalKm });
-              chartRef.current?.reset();
-              setCameraRequest({ kind: "route", id: Date.now() });
-            }}
-            importControl={
-              <>
-                <ImportRouteControl
-                  imported={importedRoutes}
-                  unit={unit}
-                  onAdd={addImportedRoute}
-                  onRemove={removeImportedRoute}
-                  onReorder={onImportedRoutesChange}
-                />
-              </>
-            }
-          />
+        <div className="px-5 pt-2 pb-3 max-sm:pr-3 max-sm:pl-1">
           <RouteElevationSelector
             ref={chartRef}
             route={route}
-            className="h-40 w-full py-3 sm:h-auto sm:min-h-0 sm:flex-1"
+            chartClassName={cn("h-24 sm:h-[5.5rem]", hasImports && "sm:h-[6.25rem]")}
             startKm={range.startKm}
             endKm={range.endKm}
             totalKm={totalKm}
@@ -337,18 +366,24 @@ function RouteWorkspace({
             onHoverKm={setHoverKm}
             onViewChange={setImportedView}
             importedSpans={importedSpans}
+            below={
+              hasImports && (
+                <div className="relative mt-8 h-16 max-sm:mt-6 max-sm:h-14">
+                  <span className="eyebrow text-muted-foreground absolute top-1/2 right-full mr-2 -translate-y-1/2 text-2xs max-sm:hidden">
+                    Imports
+                  </span>
+                  <ImportedRouteLayer
+                    view={importedView}
+                    routes={importedRoutes}
+                    layerOffsetKm={layerOffsetKm}
+                    spans={importedSpans}
+                    onLayerOffsetChange={onLayerOffsetChange}
+                    className="size-full"
+                  />
+                </div>
+              )
+            }
           />
-          {/* Same height budget as the reference chart above (h-40 / sm:flex-1)
-              so the two tracks read as equal layers, editing-software style. */}
-          <div className="flex h-40 flex-col gap-1 border-t py-1.5 sm:h-auto sm:min-h-14 sm:flex-1">
-            <ImportedRouteLayer
-              view={importedView}
-              routes={importedRoutes}
-              layerOffsetKm={layerOffsetKm}
-              onLayerOffsetChange={onLayerOffsetChange}
-              className="min-h-0 flex-1"
-            />
-          </div>
         </div>
       </div>
     </div>
