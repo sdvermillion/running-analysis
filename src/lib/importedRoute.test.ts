@@ -7,6 +7,7 @@ import {
   importedSequenceSpans,
   moveImportedRoute,
   moveImportedRouteTo,
+  renameImportedRoute,
   type ImportedRoute,
 } from "./importedRoute";
 import { makeReferenceRoute, rollingProfile } from "./testRoutes";
@@ -114,6 +115,24 @@ describe("importedSequenceLandingKm", () => {
     }
     const landing = importedSequenceLandingKm(reference, [makeRoute(profile)], 0);
     expect(landing).toBeCloseTo(reference.totalKm, 6);
+  });
+});
+
+describe("renameImportedRoute", () => {
+  const a = makeRoute([], { id: "a", name: "Morning run" });
+  const b = makeRoute([], { id: "b", name: "Hike" });
+
+  it("renames one route and trims the name, leaving the others and the order alone", () => {
+    const next = renameImportedRoute([a, b], "b", "  Hut approach ");
+    expect(next.map((r) => r.name)).toEqual(["Morning run", "Hut approach"]);
+    expect(next[0]).toBe(a);
+  });
+
+  it("returns the same array for a blank, unchanged or unknown-id rename", () => {
+    const routes = [a, b];
+    expect(renameImportedRoute(routes, "a", "   ")).toBe(routes);
+    expect(renameImportedRoute(routes, "a", "Morning run")).toBe(routes);
+    expect(renameImportedRoute(routes, "zzz", "Whatever")).toBe(routes);
   });
 });
 

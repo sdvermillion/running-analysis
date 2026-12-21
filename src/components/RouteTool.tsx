@@ -20,10 +20,11 @@ import { DEFAULT_VIEW, type MapViewSettings } from "@/lib/viewSettings";
 import ReferenceEmptyState from "@/components/ReferenceEmptyState";
 import type { CameraRequest } from "@/components/RouteToolMap";
 import { computeSegmentStats } from "@/lib/routeSegmentStats";
-import { importedRouteTotalKm, importedSequenceSpans, type ImportedRoute } from "@/lib/importedRoute";
+import { importedRouteTotalKm, importedSequenceSpans, renameImportedRoute, type ImportedRoute } from "@/lib/importedRoute";
 import { cn } from "@/lib/utils";
 import { buildReferenceRoute, type ReferenceRoute } from "@/lib/referenceRoute";
 import type { GpxFile } from "@/lib/doc/types";
+import { useWorkspaceAutosave } from "@/components/useWorkspaceAutosave";
 import { initialWorkspace, workspaceReducer, type WorkspaceAction } from "@/lib/doc/workspace";
 import { formatDistance, type Unit } from "@/lib/format";
 
@@ -43,12 +44,13 @@ const SLOPE_LEGEND = [
 // Zoom step for the toolbar's +/− buttons.
 const ZOOM_STEP = 1.6;
 
-// Everything here is client-side and session-only: the open files and any
-// imports live in memory, nothing is uploaded or persisted. The active file is
-// the "reference route" the analysis tools work on, so there's an empty state
-// until a GPX is opened.
+// Everything here is client-side: nothing is uploaded. The open files are
+// autosaved to IndexedDB in this browser (imports live in memory only). The
+// active file is the "reference route" the analysis tools work on, so there's
+// an empty state until a GPX is opened.
 export default function RouteTool() {
   const [ws, dispatch] = useReducer(workspaceReducer, initialWorkspace);
+  const saveNotice = useWorkspaceAutosave(ws);
   const [unit, setUnit] = useState<Unit>("km");
   // Imports are independent of the reference's geometry (each carries its own
   // profile), so they survive switching the active file.
@@ -129,36 +131,43 @@ export default function RouteTool() {
         <div className="relative">
           <DraftMapView {...edit} view={view} onViewChange={setView} />
           <ToolPalette {...palette} />
+          {saveNotice}
         </div>
       );
     }
     return (
-      <ReferenceEmptyState
-        onFiles={(files) => dispatch({ type: "add", files })}
-        onNewRoute={() => palette.onToolChange("new")}
-      />
+      <>
+        <ReferenceEmptyState
+          onFiles={(files) => dispatch({ type: "add", files })}
+          onNewRoute={() => palette.onToolChange("new")}
+        />
+        {saveNotice}
+      </>
     );
   }
 
   return (
-    <RouteWorkspace
-      // Fresh selection, chart view, camera and layer position per active file.
-      key={activeFile.id}
-      route={route}
-      files={ws.files}
-      activeId={activeFile.id}
-      canUndo={ws.past.length > 0}
-      canRedo={ws.future.length > 0}
-      dispatch={dispatch}
-      unit={unit}
-      onUnitChange={setUnit}
-      importedRoutes={importedRoutes}
-      onImportedRoutesChange={setImportedRoutes}
-      edit={edit}
-      palette={palette}
-      view={view}
-      onViewChange={setView}
-    />
+    <>
+      <RouteWorkspace
+        // Fresh selection, chart view, camera and layer position per active file.
+        key={activeFile.id}
+        route={route}
+        files={ws.files}
+        activeId={activeFile.id}
+        canUndo={ws.past.length > 0}
+        canRedo={ws.future.length > 0}
+        dispatch={dispatch}
+        unit={unit}
+        onUnitChange={setUnit}
+        importedRoutes={importedRoutes}
+        onImportedRoutesChange={setImportedRoutes}
+        edit={edit}
+        palette={palette}
+        view={view}
+        onViewChange={setView}
+      />
+      {saveNotice}
+    </>
   );
 }
 
@@ -239,9 +248,20 @@ function RouteWorkspace({
   const onLayerOffsetChange = (next: number) => setLayerOffsetKm(Math.max(0, Math.min(totalKm, next)));
   const addImportedRoute = (imported: ImportedRoute) => onImportedRoutesChange((rs) => [...rs, imported]);
   const removeImportedRoute = (id: string) => onImportedRoutesChange((rs) => rs.filter((r) => r.id !== id));
+  const renameImportedRoutes = (id: string, name: string) =>
+    onImportedRoutesChange((rs) => renameImportedRoute(rs, id, name));
 
   const hasImports = importedRoutes.length > 0;
-  const comparison = <ImportedRouteComparisonPanel routes={importedRoutes} spans={importedSpans} unit={unit} />;
+  const comparison = (
+    <ImportedRouteComparisonPanel
+      routes={importedRoutes}
+      spans={importedSpans}
+      unit={unit}
+      onRemove={removeImportedRoute}
+      onRename={renameImportedRoutes}
+      onReorder={onImportedRoutesChange}
+    />
+  );
   const segmentStats = (
     <RouteSegmentStatsPanel
       stats={stats}
@@ -256,11 +276,8 @@ function RouteWorkspace({
   const importControl = (
     <ImportRouteControl
       referenceName={route.name}
-      imported={importedRoutes}
       unit={unit}
       onAdd={addImportedRoute}
-      onRemove={removeImportedRoute}
-      onReorder={onImportedRoutesChange}
     />
   );
   const filesProps = { files, activeId, canUndo, canRedo, dispatch, totalKm, unit, importControl };
@@ -274,7 +291,7 @@ function RouteWorkspace({
     <div
       className={cn(
         "relative flex h-[100dvh] w-screen flex-col overflow-hidden sm:block",
-        hasImports ? "sm:[--chart-h:18.25rem]" : "sm:[--chart-h:12.75rem]",
+        hasImports ? "sm:[--chart-h:19rem]" : "sm:[--chart-h:12.75rem]",
       )}
     >
       <div className="relative min-h-[45%] flex-1 sm:absolute sm:inset-0 sm:min-h-0">
@@ -298,7 +315,7 @@ function RouteWorkspace({
 
         {/* Desktop: the section stats (or the imported-routes comparison) as a
             card down the right edge. */}
-        <div className="panel animate-in fade-in-0 slide-in-from-right-2 absolute top-24 right-6 z-10 max-h-[calc(100%-var(--chart-h)-7.5rem)] w-80 overflow-y-auto px-5 pt-4 pb-1 max-sm:hidden">
+        <div className="panel animate-in fade-in-0 slide-in-from-right-2 absolute top-24 right-6 z-10 max-h-[calc(100%-var(--chart-h)-9rem)] w-80 overflow-y-auto [scrollbar-width:thin] px-5 pt-4 pb-1 max-sm:hidden">
           {hasImports ? comparison : segmentStats}
         </div>
 

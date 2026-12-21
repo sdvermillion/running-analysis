@@ -63,10 +63,11 @@ export function FilesPanelBody({ files, activeId, canUndo, canRedo, dispatch, to
   const picker = useGpxFilesPicker((added) => dispatch({ type: "add", files: added }), () => files.length);
   const [renaming, setRenaming] = useState<string | null>(null);
   const active = files.find((f) => f.id === activeId) ?? null;
+  const activeIndex = active ? files.indexOf(active) : -1;
 
   return (
-    <div className="flex flex-col">
-      <div className="mb-2 flex items-center justify-between gap-2">
+    <div className="flex min-h-0 flex-col">
+      <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
         <h3 className="eyebrow text-muted-foreground text-sm">Files</h3>
         <div className="flex items-center gap-1">
           {/* Phones have no tool strip room for these. */}
@@ -83,8 +84,8 @@ export function FilesPanelBody({ files, activeId, canUndo, canRedo, dispatch, to
         </div>
       </div>
 
-      <ul className="flex max-h-[40vh] min-h-0 flex-col gap-1.5 overflow-y-auto">
-        {files.map((file, i) => {
+      <ul className="flex max-h-[32vh] min-h-[4.5rem] flex-col gap-1.5 overflow-y-auto [scrollbar-width:thin]">
+        {files.map((file) => {
           const isActive = file.id === activeId;
           return (
             <li key={file.id}>
@@ -118,13 +119,16 @@ export function FilesPanelBody({ files, activeId, canUndo, canRedo, dispatch, to
                   <span className="block w-1.5 self-stretch rounded-[3px] h-9" style={{ backgroundColor: file.color }} />
                 </button>
                 <span className="flex min-w-0 flex-1 flex-col">
-                  {renaming === file.id ? (
-                    <RenameInput file={file} dispatch={dispatch} onDone={() => setRenaming(null)} />
-                  ) : (
-                    <span className="min-w-0 truncate text-[15px] font-semibold" title={file.name}>
-                      {file.name}
-                    </span>
-                  )}
+                  {/* Fixed height: the rename field must not change the row's size. */}
+                  <span className="-my-0.5 flex h-7 min-w-0 items-center">
+                    {renaming === file.id ? (
+                      <RenameInput file={file} dispatch={dispatch} onDone={() => setRenaming(null)} />
+                    ) : (
+                      <span className="min-w-0 truncate text-[15px] font-semibold" title={file.name}>
+                        {file.name}
+                      </span>
+                    )}
+                  </span>
                   <span className="font-display text-muted-foreground text-[13px] tabular-nums">
                     {isActive
                       ? `${formatDistance(totalKm, unit)} · reference route`
@@ -144,31 +148,34 @@ export function FilesPanelBody({ files, activeId, canUndo, canRedo, dispatch, to
                   {file.visible ? <Eye /> : <EyeOff />}
                 </Button>
               </div>
-              {isActive && (
-                <div className="flex items-center justify-end gap-0.5 px-1 pt-1">
-                  <Button variant="ghost" size="icon-xs" aria-label={`Rename ${file.name}`} onClick={() => setRenaming(file.id)}>
-                    <Pencil />
-                  </Button>
-                  <Button variant="ghost" size="icon-xs" aria-label="Move up" disabled={i === 0} onClick={() => dispatch({ type: "move", id: file.id, toIndex: i - 1 })}>
-                    <ChevronUp />
-                  </Button>
-                  <Button variant="ghost" size="icon-xs" aria-label="Move down" disabled={i === files.length - 1} onClick={() => dispatch({ type: "move", id: file.id, toIndex: i + 1 })}>
-                    <ChevronDown />
-                  </Button>
-                  <Button variant="ghost" size="icon-xs" aria-label="Duplicate" onClick={() => dispatch({ type: "duplicate", id: file.id, newId: crypto.randomUUID() })}>
-                    <Copy />
-                  </Button>
-                  <Button variant="ghost" size="icon-xs" aria-label="Delete" onClick={() => dispatch({ type: "remove", id: file.id })}>
-                    <Trash2 />
-                  </Button>
-                </div>
-              )}
             </li>
           );
         })}
       </ul>
 
-      <div className="mt-2.5 flex flex-col gap-1.5">
+      {/* Actions for the active file sit outside the scrolling list, so they stay
+          put whether or not the list is scrolling and never trigger a scrollbar. */}
+      {active && (
+        <div className="flex items-center justify-end gap-0.5 px-1 pt-1">
+          <Button variant="ghost" size="icon-xs" aria-label={`Rename ${active.name}`} onClick={() => setRenaming(active.id)}>
+            <Pencil />
+          </Button>
+          <Button variant="ghost" size="icon-xs" aria-label="Move up" disabled={activeIndex === 0} onClick={() => dispatch({ type: "move", id: active.id, toIndex: activeIndex - 1 })}>
+            <ChevronUp />
+          </Button>
+          <Button variant="ghost" size="icon-xs" aria-label="Move down" disabled={activeIndex === files.length - 1} onClick={() => dispatch({ type: "move", id: active.id, toIndex: activeIndex + 1 })}>
+            <ChevronDown />
+          </Button>
+          <Button variant="ghost" size="icon-xs" aria-label="Duplicate" onClick={() => dispatch({ type: "duplicate", id: active.id, newId: crypto.randomUUID() })}>
+            <Copy />
+          </Button>
+          <Button variant="ghost" size="icon-xs" aria-label="Delete" onClick={() => dispatch({ type: "remove", id: active.id })}>
+            <Trash2 />
+          </Button>
+        </div>
+      )}
+
+      <div className="mt-2.5 flex shrink-0 flex-col gap-1.5">
         {importControl}
         {picker.input}
         <Button variant="ghost" size="sm" className="text-muted-foreground justify-center" onClick={picker.open}>
@@ -188,7 +195,7 @@ export default function FilesPanel(props: FilesPanelProps) {
   return (
     <div
       className={cn(
-        "panel animate-in fade-in-0 slide-in-from-left-2 absolute top-24 left-[92px] z-10 w-[300px] p-4 max-sm:hidden",
+        "panel animate-in fade-in-0 slide-in-from-left-2 absolute top-24 left-[92px] z-10 flex max-h-[calc(100%-var(--chart-h,0px)-7.5rem)] w-[300px] flex-col p-4 max-sm:hidden",
         dragging && "ring-primary ring-2",
       )}
       onDragOver={(e) => {

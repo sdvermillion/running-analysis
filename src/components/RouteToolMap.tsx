@@ -225,7 +225,8 @@ export default function RouteToolMap({
             showCompass
             showLocate
             showFullscreen
-            className="max-sm:right-3 max-sm:bottom-24 sm:right-[22rem] sm:bottom-[calc(var(--chart-h,0px)+1.5rem)]"
+            bar
+            className="max-sm:right-3 max-sm:bottom-24 sm:right-6 sm:bottom-[calc(var(--chart-h,0px)+0.5rem)]"
           />
           <MapToolbar view={view} onViewChange={onViewChange} hasRoute filesPanel={filesPanel} />
 
