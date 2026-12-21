@@ -29,6 +29,7 @@ export type WorkspaceAction =
   | { type: "addWaypoint"; id: string; waypoint: GpxWaypoint }
   | { type: "updateWaypoint"; id: string; index: number; patch: Partial<GpxWaypoint> }
   | { type: "removeWaypoint"; id: string; index: number }
+  | { type: "restore"; files: GpxFile[]; activeId: string | null }
   | { type: "undo" }
   | { type: "redo" };
 
@@ -119,6 +120,15 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         ),
         activeId,
       });
+    // Loads a saved workspace at startup. Undo history is not saved (it can be
+    // many times the size of the files), so a restored workspace starts with a
+    // clean history. Ignored once the user has done anything, so a slow load
+    // can never overwrite their work.
+    case "restore": {
+      if (files.length > 0 || state.past.length > 0 || state.future.length > 0) return state;
+      if (action.files.length === 0) return state;
+      return { files: action.files, activeId: action.activeId, past: [], future: [] };
+    }
     case "undo": {
       const prev = state.past[state.past.length - 1];
       if (!prev) return state;

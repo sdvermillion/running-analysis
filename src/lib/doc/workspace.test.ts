@@ -14,6 +14,30 @@ const file = (id: string): GpxFile => ({
 const run = (actions: WorkspaceAction[], from: WorkspaceState = initialWorkspace) =>
   actions.reduce(workspaceReducer, from);
 
+describe("restore", () => {
+  it("loads saved files and the active file into a fresh workspace with a clean history", () => {
+    const s = run([{ type: "restore", files: [file("a"), file("b")], activeId: "a" }]);
+    expect(s.files.map((f) => f.id)).toEqual(["a", "b"]);
+    expect(s.activeId).toBe("a");
+    expect(s.past).toEqual([]);
+    expect(s.future).toEqual([]);
+    // Nothing to undo: the restore is the starting point, not an edit.
+    expect(run([{ type: "undo" }], s)).toBe(s);
+  });
+
+  it("is ignored once the user has opened or changed anything, so a slow load can't overwrite their work", () => {
+    const worked = run([{ type: "add", files: [file("mine")] }]);
+    expect(run([{ type: "restore", files: [file("a")], activeId: "a" }], worked)).toBe(worked);
+    // Even after deleting everything again, the history shows they acted.
+    const emptied = run([{ type: "add", files: [file("mine")] }, { type: "remove", id: "mine" }]);
+    expect(run([{ type: "restore", files: [file("a")], activeId: "a" }], emptied)).toBe(emptied);
+  });
+
+  it("ignores an empty saved workspace", () => {
+    expect(run([{ type: "restore", files: [], activeId: null }])).toBe(initialWorkspace);
+  });
+});
+
 describe("workspaceReducer", () => {
   it("adds files and activates the last one", () => {
     const s = run([{ type: "add", files: [file("a"), file("b")] }]);

@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { GpxFile } from "@/lib/doc/types";
 import { initialWorkspace, workspaceReducer } from "@/lib/doc/workspace";
-import { WORKSPACE_SCHEMA_VERSION, describeStorageError, toWorkspaceRecord } from "./workspaceRecord";
+import {
+  WORKSPACE_SCHEMA_VERSION,
+  describeStorageError,
+  parseWorkspaceRecord,
+  toWorkspaceRecord,
+} from "./workspaceRecord";
 
 const file = (id: string): GpxFile => ({
   id,
@@ -38,6 +43,54 @@ describe("toWorkspaceRecord", () => {
     });
     const record = toWorkspaceRecord(state);
     expect(JSON.parse(JSON.stringify(record))).toEqual(record);
+  });
+});
+
+describe("parseWorkspaceRecord", () => {
+  const saved = (files: GpxFile[], activeId: string | null) =>
+    JSON.parse(JSON.stringify(toWorkspaceRecord({ files, activeId })));
+
+  it("round-trips what toWorkspaceRecord wrote", () => {
+    const record = saved([file("a"), file("b")], "a");
+    expect(parseWorkspaceRecord(record)).toEqual({ files: [file("a"), file("b")], activeId: "a" });
+  });
+
+  it("falls back to the last file when the active id is missing or dangling", () => {
+    expect(parseWorkspaceRecord(saved([file("a"), file("b")], "zzz"))?.activeId).toBe("b");
+    expect(parseWorkspaceRecord(saved([file("a"), file("b")], null))?.activeId).toBe("b");
+    expect(parseWorkspaceRecord(saved([], null))).toEqual({ files: [], activeId: null });
+  });
+
+  it("ignores anything that is not a record of this schema version", () => {
+    const ok = saved([file("a")], "a");
+    expect(parseWorkspaceRecord(null)).toBeNull();
+    expect(parseWorkspaceRecord(undefined)).toBeNull();
+    expect(parseWorkspaceRecord("nope")).toBeNull();
+    expect(parseWorkspaceRecord([ok])).toBeNull();
+    expect(parseWorkspaceRecord({ ...ok, version: WORKSPACE_SCHEMA_VERSION + 1 })).toBeNull();
+    expect(parseWorkspaceRecord({ ...ok, version: 0 })).toBeNull();
+    const unversioned = { ...ok };
+    delete unversioned.version;
+    expect(parseWorkspaceRecord(unversioned)).toBeNull();
+  });
+
+  it("ignores the whole record when any file is malformed", () => {
+    const bad = (patch: Record<string, unknown>) =>
+      saved([file("a"), { ...file("b"), ...patch } as GpxFile], "a");
+    expect(parseWorkspaceRecord(bad({ id: 5 }))).toBeNull();
+    expect(parseWorkspaceRecord(bad({ id: "" }))).toBeNull();
+    expect(parseWorkspaceRecord(bad({ visible: "yes" }))).toBeNull();
+    expect(parseWorkspaceRecord(bad({ segments: "x" }))).toBeNull();
+    expect(parseWorkspaceRecord(bad({ segments: [[{ lat: 1, lon: 2 }]] }))).toBeNull();
+    expect(parseWorkspaceRecord(bad({ segments: [[{ lat: 999, lon: 2, elevationM: 0 }]] }))).toBeNull();
+    expect(parseWorkspaceRecord(bad({ segments: [[{ lat: NaN, lon: 2, elevationM: 0 }]] }))).toBeNull();
+    expect(parseWorkspaceRecord(bad({ anchors: ["0"] }))).toBeNull();
+    expect(parseWorkspaceRecord(bad({ waypoints: [{ lat: 1, lon: 2, elevationM: null }] }))).toBeNull();
+    expect(parseWorkspaceRecord(bad({ waypoints: null }))).toBeNull();
+  });
+
+  it("ignores a record with duplicate file ids", () => {
+    expect(parseWorkspaceRecord(saved([file("a"), file("a")], "a"))).toBeNull();
   });
 });
 
