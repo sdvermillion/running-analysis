@@ -3,7 +3,6 @@
 import { useRef, useState } from "react";
 import { Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import ImportedRouteList from "@/components/ImportedRouteList";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { buildGradientProfile } from "@/lib/gpx/buildProfile";
@@ -14,13 +13,10 @@ import type { RouteGradientPoint } from "@/lib/routeProfile";
 import { cn } from "@/lib/utils";
 
 export interface ImportRouteControlProps {
-  imported: ImportedRoute[];
   unit: Unit;
   // The reference route's name, for the explanation.
   referenceName?: string;
   onAdd: (route: ImportedRoute) => void;
-  onRemove: (id: string) => void;
-  onReorder: (next: ImportedRoute[]) => void;
 }
 
 type Pending = { fileName: string; profile: RouteGradientPoint[]; hasElevation: boolean };
@@ -37,7 +33,7 @@ function summarize(pending: Pending, unit: Unit): string {
     : `${formatDistance(km, unit)} · no elevation data, treated as flat`;
 }
 
-export default function ImportRouteControl({ imported, unit, referenceName, onAdd, onRemove, onReorder }: ImportRouteControlProps) {
+export default function ImportRouteControl({ unit, referenceName, onAdd }: ImportRouteControlProps) {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -154,16 +150,6 @@ export default function ImportRouteControl({ imported, unit, referenceName, onAd
         <Button size="lg" className="mt-3 h-11 w-full text-[15px] font-semibold" disabled={!pending} onClick={add}>
           Add to track
         </Button>
-
-        {imported.length > 0 && (
-          <>
-            <h5 className="eyebrow text-muted-foreground mt-5 mb-1 text-xs">In track order</h5>
-            <ImportedRouteList routes={imported} unit={unit} onRemove={onRemove} onReorder={onReorder} />
-            <p className="text-muted-foreground mt-3 text-sm">
-              Drag a handle, or use the arrow keys, to reorder. Order sets where each import lands.
-            </p>
-          </>
-        )}
       </PopoverContent>
     </Popover>
   );

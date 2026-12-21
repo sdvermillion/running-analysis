@@ -813,6 +813,8 @@ type MapControlsProps = {
   showFullscreen?: boolean;
   /** Additional CSS classes for the controls container */
   className?: string;
+  /** From the sm breakpoint up, lay the controls out as one compact horizontal bar instead of a stack of separate boxes */
+  bar?: boolean;
   /** Callback with user coordinates when located */
   onLocate?: (coords: { longitude: number; latitude: number }) => void;
 };
@@ -824,9 +826,17 @@ const positionClasses = {
   "bottom-right": "bottom-10 right-2",
 };
 
-function ControlGroup({ children, className }: { children: React.ReactNode; className?: string }) {
+function ControlGroup({ children, className, bar }: { children: React.ReactNode; className?: string; bar?: boolean }) {
   return (
-    <div className={cn("border-border bg-background [&>button:not(:last-child)]:border-border flex flex-col overflow-hidden rounded-md border shadow-sm [&>button:not(:last-child)]:border-b", className)}>
+    <div
+      className={cn(
+        "border-border bg-background [&>button:not(:last-child)]:border-border flex flex-col overflow-hidden rounded-md border shadow-sm [&>button:not(:last-child)]:border-b",
+        // In a bar the outer container draws the box; groups are divided by a hairline.
+        bar &&
+          "sm:flex-row sm:rounded-none sm:border-0 sm:shadow-none sm:[&:not(:first-child)]:border-l sm:[&>button:not(:last-child)]:border-r sm:[&>button:not(:last-child)]:border-b-0",
+        className,
+      )}
+    >
       {children}
     </div>
   );
@@ -869,6 +879,7 @@ function MapControls({
   showLocate = false,
   showFullscreen = false,
   className,
+  bar = false,
   onLocate,
 }: MapControlsProps) {
   const { map } = useMap();
@@ -927,12 +938,13 @@ function MapControls({
     <div
       className={cn(
         "absolute z-10 flex flex-col gap-1.5",
+        bar && "sm:border-border sm:bg-background sm:flex-row sm:gap-0 sm:overflow-hidden sm:rounded-md sm:border sm:shadow-sm",
         positionClasses[position],
         className,
       )}
     >
       {showZoom && (
-        <ControlGroup className="max-sm:hidden">
+        <ControlGroup bar={bar} className="max-sm:hidden">
           <ControlButton onClick={handleZoomIn} label="Zoom in">
             <Plus className="size-4" />
           </ControlButton>
@@ -942,12 +954,12 @@ function MapControls({
         </ControlGroup>
       )}
       {showCompass && (
-        <ControlGroup>
+        <ControlGroup bar={bar}>
           <CompassButton onClick={handleResetBearing} />
         </ControlGroup>
       )}
       {showLocate && (
-        <ControlGroup>
+        <ControlGroup bar={bar}>
           <ControlButton
             onClick={handleLocate}
             label="Find my location"
@@ -962,7 +974,7 @@ function MapControls({
         </ControlGroup>
       )}
       {showFullscreen && (
-        <ControlGroup className="max-sm:hidden">
+        <ControlGroup bar={bar} className="max-sm:hidden">
           <ControlButton onClick={handleFullscreen} label="Toggle fullscreen">
             <Maximize className="size-4" />
           </ControlButton>

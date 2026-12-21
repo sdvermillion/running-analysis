@@ -172,7 +172,7 @@ export default function ToolPalette({
         <p
           className={cn(
             floatingCard,
-            "text-muted-foreground px-3 py-1.5 text-xs max-lg:hidden max-sm:sr-only",
+            "text-muted-foreground px-3 py-1.5 text-xs max-lg:hidden max-sm:sr-only lg:max-w-[min(360px,calc(100vw-47.5rem))]",
           )}
         >
           {HINTS[tool]}

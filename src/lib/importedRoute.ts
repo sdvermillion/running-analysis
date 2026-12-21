@@ -88,6 +88,14 @@ export function moveImportedRouteTo(routes: ImportedRoute[], id: string, targetI
   return next;
 }
 
+// Renames a route. Blank or unchanged names return the same array (no
+// re-render, nothing to undo), mirroring how file renames are handled.
+export function renameImportedRoute(routes: ImportedRoute[], id: string, name: string): ImportedRoute[] {
+  const trimmed = name.trim();
+  if (!trimmed || !routes.some((r) => r.id === id && r.name !== trimmed)) return routes;
+  return routes.map((r) => (r.id === id ? { ...r, name: trimmed } : r));
+}
+
 export interface ImportedRouteSpan {
   id: string;
   startKm: number;

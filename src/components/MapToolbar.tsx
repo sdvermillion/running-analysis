@@ -208,12 +208,12 @@ export default function MapToolbar(props: MapToolbarProps) {
   ];
   return (
     <div className="absolute top-[max(0.75rem,env(safe-area-inset-top))] right-[max(0.75rem,env(safe-area-inset-right))] z-10 flex items-start gap-2 max-sm:items-center max-sm:gap-1.5 sm:top-6 sm:right-6">
-      <div className="max-sm:hidden">
+      <div className="max-lg:hidden">
         <SearchField search={search} />
       </div>
       <Popover>
         <PopoverTrigger
-          render={<Button variant="outline" size="icon" className={cn(BAR_BUTTON, "sm:hidden")} />}
+          render={<Button variant="outline" size="icon" className={cn(BAR_BUTTON, "lg:hidden")} />}
           aria-label="Search"
           title="Search"
         >
