@@ -38,3 +38,16 @@ export async function readGpxDocumentFile(file: File): Promise<ReadGpxDocumentRe
   }
   return { name: file.name.replace(/\.gpx$/i, ""), ...parseGpxDocument(text) };
 }
+
+// Fetches a GPX served by this app (a preset route) and parses it the same way.
+export async function readGpxDocumentUrl(url: string, name: string): Promise<ReadGpxDocumentResult> {
+  let text: string;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(String(res.status));
+    text = await res.text();
+  } catch {
+    throw new GpxParseError("Couldn't load that route. Check your connection and try again.");
+  }
+  return { name, ...parseGpxDocument(text) };
+}
