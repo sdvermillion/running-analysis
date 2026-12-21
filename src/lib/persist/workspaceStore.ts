@@ -39,6 +39,17 @@ function openDb(): Promise<IDBDatabase> {
   return attempt;
 }
 
+// The saved workspace exactly as stored, or null if there is none. Callers
+// must validate it (see parseWorkspaceRecord): it may be from another version.
+export async function loadWorkspaceRecord(): Promise<unknown> {
+  const db = await openDb();
+  return new Promise<unknown>((resolve, reject) => {
+    const request = db.transaction(STORE, "readonly").objectStore(STORE).get(KEY);
+    request.onsuccess = () => resolve(request.result ?? null);
+    request.onerror = () => reject(request.error);
+  });
+}
+
 // Replaces the one saved workspace. Resolves once the transaction is durable.
 export async function saveWorkspaceRecord(record: WorkspaceRecord): Promise<void> {
   const db = await openDb();

@@ -27,6 +27,64 @@ export function toWorkspaceRecord(
   };
 }
 
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const isElevation = (v: unknown) => v === null || isNum(v);
+
+function isPoint(v: unknown): boolean {
+  return (
+    isObject(v) &&
+    isNum(v.lat) &&
+    Math.abs(v.lat) <= 90 &&
+    isNum(v.lon) &&
+    Math.abs(v.lon) <= 180 &&
+    isElevation(v.elevationM) &&
+    (v.time === undefined || typeof v.time === "string")
+  );
+}
+
+function isWaypoint(v: unknown): boolean {
+  return (
+    isObject(v) &&
+    isNum(v.lat) &&
+    isNum(v.lon) &&
+    isElevation(v.elevationM) &&
+    typeof v.name === "string" &&
+    (v.desc === undefined || typeof v.desc === "string")
+  );
+}
+
+function isFile(v: unknown): v is GpxFile {
+  return (
+    isObject(v) &&
+    typeof v.id === "string" &&
+    v.id !== "" &&
+    typeof v.name === "string" &&
+    typeof v.color === "string" &&
+    typeof v.visible === "boolean" &&
+    Array.isArray(v.segments) &&
+    v.segments.every((seg) => Array.isArray(seg) && seg.every(isPoint)) &&
+    (v.anchors === undefined || (Array.isArray(v.anchors) && v.anchors.every(isNum))) &&
+    Array.isArray(v.waypoints) &&
+    v.waypoints.every(isWaypoint)
+  );
+}
+
+// Checks something read back from IndexedDB before it is trusted. Anything
+// that isn't a record this version wrote (unknown or older schema, missing or
+// mistyped fields, duplicate file ids) gives null: the saved data is ignored
+// and simply overwritten by the next save, never half-applied. A dangling
+// activeId falls back to the last file.
+export function parseWorkspaceRecord(value: unknown): Pick<WorkspaceRecord, "files" | "activeId"> | null {
+  if (!isObject(value) || value.version !== WORKSPACE_SCHEMA_VERSION) return null;
+  const { files, activeId } = value;
+  if (!Array.isArray(files) || !files.every(isFile)) return null;
+  if (new Set(files.map((f) => f.id)).size !== files.length) return null;
+  if (activeId !== null && typeof activeId !== "string") return null;
+  const active = files.some((f) => f.id === activeId) ? (activeId as string) : (files[files.length - 1]?.id ?? null);
+  return { files, activeId: active };
+}
+
 // A short, user-facing reason for a failed save.
 export function describeStorageError(error: unknown): string {
   const name = error instanceof DOMException || error instanceof Error ? error.name : "";

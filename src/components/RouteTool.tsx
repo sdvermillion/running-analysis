@@ -24,6 +24,7 @@ import { importedRouteTotalKm, importedSequenceSpans, renameImportedRoute, type 
 import { cn } from "@/lib/utils";
 import { buildReferenceRoute, type ReferenceRoute } from "@/lib/referenceRoute";
 import type { GpxFile } from "@/lib/doc/types";
+import { useRestoreWorkspace } from "@/components/useRestoreWorkspace";
 import { useWorkspaceAutosave } from "@/components/useWorkspaceAutosave";
 import { initialWorkspace, workspaceReducer, type WorkspaceAction } from "@/lib/doc/workspace";
 import { formatDistance, type Unit } from "@/lib/format";
@@ -50,7 +51,8 @@ const ZOOM_STEP = 1.6;
 // an empty state until a GPX is opened.
 export default function RouteTool() {
   const [ws, dispatch] = useReducer(workspaceReducer, initialWorkspace);
-  const saveNotice = useWorkspaceAutosave(ws);
+  const restored = useRestoreWorkspace(dispatch);
+  const saveNotice = useWorkspaceAutosave(ws, restored);
   const [unit, setUnit] = useState<Unit>("km");
   // Imports are independent of the reference's geometry (each carries its own
   // profile), so they survive switching the active file.
@@ -124,6 +126,10 @@ export default function RouteTool() {
     onSelectWaypoint: setSelectedWaypoint,
     onStatus: setStatus,
   };
+
+  // Until the saved workspace has been read, show a blank map-colored screen
+  // rather than flashing the empty state.
+  if (!restored) return <div className="bg-muted h-[100dvh] w-screen" />;
 
   if (!activeFile || !route) {
     if (tool === "new") {

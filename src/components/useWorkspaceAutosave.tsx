@@ -10,7 +10,9 @@ import { saveWorkspaceRecord } from "@/lib/persist/workspaceStore";
 // Saves the workspace to IndexedDB, debounced, after each change to the files
 // or the active file. Nothing leaves the browser. A failed save returns a
 // non-blocking, dismissible notice to render; the next successful save clears it.
-export function useWorkspaceAutosave(ws: Pick<WorkspaceState, "files" | "activeId">) {
+// `enabled` stays false until the saved workspace has been read back, so an
+// early change can't overwrite it.
+export function useWorkspaceAutosave(ws: Pick<WorkspaceState, "files" | "activeId">, enabled = true) {
   const [error, setError] = useState<string | null>(null);
   const saver = useRef<Autosaver<WorkspaceRecord> | null>(null);
 
@@ -38,9 +40,10 @@ export function useWorkspaceAutosave(ws: Pick<WorkspaceState, "files" | "activeI
   useEffect(() => {
     // The empty starting state is not a change; saving it would overwrite
     // what an earlier visit stored before it can be restored.
+    if (!enabled) return;
     if (ws.files === initialWorkspace.files && ws.activeId === initialWorkspace.activeId) return;
     saver.current?.schedule(toWorkspaceRecord({ files: ws.files, activeId: ws.activeId }));
-  }, [ws.files, ws.activeId]);
+  }, [enabled, ws.files, ws.activeId]);
 
   if (!error) return null;
   return (
