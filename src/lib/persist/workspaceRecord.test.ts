@@ -31,6 +31,7 @@ describe("toWorkspaceRecord", () => {
       savedAt: "2026-12-21T00:00:00.000Z",
       activeId: "b",
       files: state.files,
+      importedRoutes: [],
     });
     expect(record).not.toHaveProperty("past");
     expect(record).not.toHaveProperty("future");
@@ -52,13 +53,13 @@ describe("parseWorkspaceRecord", () => {
 
   it("round-trips what toWorkspaceRecord wrote", () => {
     const record = saved([file("a"), file("b")], "a");
-    expect(parseWorkspaceRecord(record)).toEqual({ files: [file("a"), file("b")], activeId: "a" });
+    expect(parseWorkspaceRecord(record)).toEqual({ files: [file("a"), file("b")], activeId: "a", importedRoutes: [] });
   });
 
   it("falls back to the last file when the active id is missing or dangling", () => {
     expect(parseWorkspaceRecord(saved([file("a"), file("b")], "zzz"))?.activeId).toBe("b");
     expect(parseWorkspaceRecord(saved([file("a"), file("b")], null))?.activeId).toBe("b");
-    expect(parseWorkspaceRecord(saved([], null))).toEqual({ files: [], activeId: null });
+    expect(parseWorkspaceRecord(saved([], null))).toEqual({ files: [], activeId: null, importedRoutes: [] });
   });
 
   it("ignores anything that is not a record of this schema version", () => {
@@ -87,6 +88,45 @@ describe("parseWorkspaceRecord", () => {
     expect(parseWorkspaceRecord(bad({ anchors: ["0"] }))).toBeNull();
     expect(parseWorkspaceRecord(bad({ waypoints: [{ lat: 1, lon: 2, elevationM: null }] }))).toBeNull();
     expect(parseWorkspaceRecord(bad({ waypoints: null }))).toBeNull();
+  });
+
+  const route = (id: string) => ({
+    id,
+    name: "Morning run",
+    source: "gpx" as const,
+    activityType: "run" as const,
+    hasElevation: true,
+    profile: [
+      { km: 0, gradientPercent: 0, elevationM: 100 },
+      { km: 1, gradientPercent: 2.5, elevationM: 125 },
+    ],
+  });
+
+  it("restores imported routes in order, and treats a record without them as having none", () => {
+    const withImports = JSON.parse(
+      JSON.stringify(toWorkspaceRecord({ files: [file("a")], activeId: "a", importedRoutes: [route("r1"), route("r2")] })),
+    );
+    expect(parseWorkspaceRecord(withImports)?.importedRoutes.map((r) => r.id)).toEqual(["r1", "r2"]);
+    expect(parseWorkspaceRecord(withImports)?.importedRoutes[0]).toEqual(route("r1"));
+    // Saved before imports were persisted.
+    const older = saved([file("a")], "a");
+    delete older.importedRoutes;
+    expect(parseWorkspaceRecord(older)).toEqual({ files: [file("a")], activeId: "a", importedRoutes: [] });
+  });
+
+  it("drops damaged imports on their own, keeping the files", () => {
+    const base = saved([file("a")], "a");
+    const keepsFiles = (importedRoutes: unknown) => {
+      const parsed = parseWorkspaceRecord({ ...base, importedRoutes });
+      expect(parsed?.files.map((f) => f.id)).toEqual(["a"]);
+      expect(parsed?.importedRoutes).toEqual([]);
+    };
+    keepsFiles("nope");
+    keepsFiles([{ ...route("r1"), activityType: "bike" }]);
+    keepsFiles([{ ...route("r1"), profile: [{ km: 0 }] }]);
+    keepsFiles([{ ...route("r1"), profile: [{ km: NaN, gradientPercent: 0, elevationM: 0 }] }]);
+    keepsFiles([route("r1"), route("r1")]);
+    keepsFiles([route("r1"), { id: "r2" }]);
   });
 
   it("ignores a record with duplicate file ids", () => {
