@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Plus, Upload } from "lucide-react";
 import BrandFooter, { AdventurizerLogo } from "@/components/BrandFooter";
+import ThemeSwitch from "@/components/ThemeSwitch";
 import { Button } from "@/components/ui/button";
 import { useGpxFilesPicker } from "@/components/useGpxFilesPicker";
 import type { GpxFile } from "@/lib/doc/types";
@@ -22,7 +23,7 @@ export default function ReferenceEmptyState({
 
   return (
     <main
-      className="flex h-[100dvh] w-screen flex-col items-center justify-center gap-8 overflow-y-auto p-6"
+      className="relative flex h-[100dvh] w-screen flex-col items-center justify-center gap-8 overflow-y-auto p-6"
       onDragOver={(e) => {
         e.preventDefault();
         setDragging(true);
@@ -34,13 +35,15 @@ export default function ReferenceEmptyState({
         if (e.dataTransfer.files?.length) picker.load(e.dataTransfer.files);
       }}
     >
+      <ThemeSwitch className="absolute top-3 right-3 z-10" />
       <div
         className={cn(
-          "bg-card flex w-full max-w-md flex-col items-center gap-4 rounded-2xl border-2 border-dashed p-10 text-center transition-colors",
+          "panel animate-in fade-in-0 slide-in-from-bottom-2 relative flex w-full max-w-md flex-col items-center gap-4 rounded-2xl border-2 border-dashed p-10 text-center shadow-lg transition-colors duration-300",
           dragging && "border-primary bg-accent",
         )}
       >
         <AdventurizerLogo className="h-10" />
+        <p className="eyebrow text-muted-foreground text-xs">Plan · edit · compare effort</p>
         <h1 className="font-display text-3xl font-bold tracking-wide uppercase">
           Route<span className="text-primary">Lab</span>
         </h1>
@@ -60,7 +63,9 @@ export default function ReferenceEmptyState({
         <p className="text-muted-foreground text-xs">or drop them here. Files stay in your browser.</p>
         {picker.error && <p className="text-destructive text-sm">{picker.error}</p>}
       </div>
-      <BrandFooter />
+      <div className="relative">
+        <BrandFooter />
+      </div>
     </main>
   );
 }

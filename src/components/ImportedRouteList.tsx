@@ -2,8 +2,8 @@
 
 import { useRef, useState } from "react";
 import { GripVertical, Trash2 } from "lucide-react";
+import { ClipBadge } from "@/components/ImportedRouteComparisonPanel";
 import { Button } from "@/components/ui/button";
-import { CLIP_PALETTE } from "@/lib/clipPalette";
 import { formatDistance, type Unit } from "@/lib/format";
 import { importedRouteTotalKm, moveImportedRoute, moveImportedRouteTo, type ImportedRoute } from "@/lib/importedRoute";
 import { cn } from "@/lib/utils";
@@ -58,7 +58,6 @@ export default function ImportedRouteList({ routes, unit, onRemove, onReorder }:
   return (
     <ul className="flex flex-col gap-0.5" aria-label="Imported routes, in track order">
       {routes.map((route, i) => {
-        const palette = CLIP_PALETTE[i % CLIP_PALETTE.length];
         const dragging = draggingId === route.id;
         return (
           <li
@@ -68,7 +67,7 @@ export default function ImportedRouteList({ routes, unit, onRemove, onReorder }:
               else rowRefs.current.delete(route.id);
             }}
             className={cn(
-              "flex items-center gap-1.5 rounded-md py-0.5 pr-0.5 text-xs",
+              "flex items-center gap-2 rounded-md py-1 pr-0.5 text-sm",
               dragging && "bg-muted ring-1 ring-border",
             )}
           >
@@ -91,12 +90,15 @@ export default function ImportedRouteList({ routes, unit, onRemove, onReorder }:
                   dragging ? "cursor-grabbing" : "cursor-grab",
                 )}
               >
-                <GripVertical className="size-4" />
+                <GripVertical className="size-[18px]" />
               </button>
             )}
-            <span className={cn("size-2 shrink-0 rounded-full", palette.dot)} aria-hidden />
-            <span className="min-w-0 flex-1 truncate">{route.name}</span>
-            <span className="text-muted-foreground shrink-0 tabular-nums">
+            <ClipBadge index={i} />
+            <span className="min-w-0 flex-1 truncate text-[15px]">{route.name}</span>
+            <span className="eyebrow border-border text-muted-foreground shrink-0 rounded-[3px] border px-1.5 text-2xs">
+              {route.activityType}
+            </span>
+            <span className="font-display shrink-0 font-semibold tabular-nums">
               {formatDistance(importedRouteTotalKm(route), unit)}
             </span>
             <Button

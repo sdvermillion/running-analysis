@@ -3,26 +3,128 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * Design tokens. Every colour a component uses is a variable here, light on
+ * :root (the default) and dark on .dark, so the colour scheme can be swapped
+ * by editing this file alone. Components use the Tailwind utilities generated
+ * by @theme inline below (bg-card, text-muted-foreground, bg-success ...).
+ *
+ * Literal colours that stay in code, because map paint values can't use
+ * Tailwind classes: file/route colours (FILE_COLORS), the import-clip palette
+ * (CLIP_PALETTE), the slope buckets (SLOPE_BUCKETS) and the basemap styles.
+ *
+ * Contrast (WCAG AA, 4.5:1 text, 3:1 UI) is checked by src/lib/theme.test.ts.
+ */
 :root {
-  --background: #fbf7ee;
-  --foreground: #2a251d;
-  --card: #fffdf8;
-  --card-foreground: #2a251d;
-  --popover: #fffdf8;
-  --popover-foreground: #2a251d;
-  --primary: #c93a2d;
+  /* Surfaces */
+  --background: #f3f1ee; /* ground */
+  --foreground: #1f2022;
+  --card: #ffffff; /* panel */
+  --card-foreground: #1f2022;
+  --popover: #ffffff;
+  --popover-foreground: #1f2022;
+  --secondary: #f1efec; /* row highlight */
+  --secondary-foreground: #1f2022;
+  --muted: #f1efec;
+  --muted-foreground: #5b5f64;
+  --accent: #f1efec;
+  --accent-foreground: #1f2022;
+  --grid: #e7e4df; /* chart grid lines */
+
+  /* Brand red (Adventurizer logo): graphics and large display only. Small
+     text and filled controls use --primary, a deeper tint that passes AA. */
+  --brand: #e03910;
+  --primary: #c5330c;
   --primary-foreground: #ffffff;
-  --secondary: #efe5d0;
-  --secondary-foreground: #2a251d;
-  --muted: #efe5d0;
-  --muted-foreground: #675c4b;
-  --accent: #eadfc6;
-  --accent-foreground: #2a251d;
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: #dfd1b3;
-  --input: #d3c3a2;
-  --ring: #8c8069;
-  --radius: 0.625rem;
+  --destructive: #b42318;
+
+  /* Lines and focus */
+  --border: #dcd8d1;
+  --input: #868a8f; /* form-field outline, 3:1 against the panel */
+  --ring: #c5330c;
+
+  /* Status (efficiency badges and similar) */
+  --success: #d5efe0;
+  --success-foreground: #14532d;
+  --warning: #fbe7bd;
+  --warning-foreground: #6b3a00;
+
+  /* Slope ramp, flat to steep; the steepest step is the accent */
+  --slope-1: #d8cbb4;
+  --slope-2: #b3a78f;
+  --slope-3: #786c57;
+  --slope-4: #e04a20;
+  --clip-card-mix: 5%;
+  --clip-band-mix: 18%;
+  --clip-fill-mix: 35%;
+
+  /* On-map elements */
+  --route-start: #16a34a;
+  --route-end: #dc2626;
+  --waypoint: #fbbf24;
+  --location: #3b82f6;
+  --compass-north: #ef4444;
+  --compass-south: #fca5a5;
+  --marker-ring: #ffffff;
+  --label: oklch(0.21 0.02 260 / 0.85);
+  --label-foreground: #ffffff;
+  --label-shadow: rgb(0 0 0 / 0.8);
+  --scrim: rgb(0 0 0 / 0.1);
+  --chart-mask: rgb(0 0 0 / 0.55);
+
+  /* Shape and depth */
+  --radius: 0.5rem;
+  --shadow-color: 31 32 34;
+  --shadow-opacity: 0.1;
+
+  color-scheme: light;
+}
+
+.dark {
+  --background: #1b1c1e;
+  --foreground: #eceae6;
+  --card: #26282b;
+  --card-foreground: #eceae6;
+  --popover: #26282b;
+  --popover-foreground: #eceae6;
+  --secondary: #313438;
+  --secondary-foreground: #eceae6;
+  --muted: #313438;
+  --muted-foreground: #a6a9ae;
+  --accent: #313438;
+  --accent-foreground: #eceae6;
+  --grid: #3a3d41;
+
+  /* The brand red is only 3.4:1 on the panel, so controls and small text
+     switch to a lighter variant, with dark text on filled buttons. */
+  --brand: #e03910;
+  --primary: #ff7452;
+  --primary-foreground: #1b1c1e;
+  --destructive: #ff8a7a;
+
+  --border: #3a3d41;
+  --input: #7c8085;
+  --ring: #ff7452;
+
+  --success: #1f3d2c;
+  --success-foreground: #9be3b8;
+  --warning: #4a3611;
+  --warning-foreground: #f6c978;
+
+  --slope-1: #d4c4a0;
+  --slope-2: #a89874;
+  --slope-3: #6f6240;
+  --slope-4: #ff5a3c;
+  --clip-card-mix: 32%;
+  --clip-band-mix: 22%;
+  --clip-fill-mix: 0%;
+
+  --marker-ring: #ffffff;
+
+  --shadow-color: 0 0 0;
+  --shadow-opacity: 0.3;
+
+  color-scheme: dark;
 }
 
 * {
@@ -42,6 +144,60 @@ body {
   --font-sans: var(--font-sans);
   --font-display: var(--font-display);
   --font-heading: var(--font-display);
+
+  --color-brand: var(--brand);
+  --color-grid: var(--grid);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-slope-1: var(--slope-1);
+  --color-slope-2: var(--slope-2);
+  --color-slope-3: var(--slope-3);
+  --color-slope-4: var(--slope-4);
+  --color-route-start: var(--route-start);
+  --color-route-end: var(--route-end);
+  --color-waypoint: var(--waypoint);
+  --color-location: var(--location);
+  --color-compass-north: var(--compass-north);
+  --color-compass-south: var(--compass-south);
+  --color-marker-ring: var(--marker-ring);
+  --color-label: var(--label);
+  --color-label-foreground: var(--label-foreground);
+  --color-scrim: var(--scrim);
+  --color-chart-mask: var(--chart-mask);
+
+  /* Type scale: Barlow body, Barlow Condensed for display and numbers. */
+  --text-2xs: 0.625rem; /* chart/marker micro labels */
+  --text-2xs--line-height: 0.875rem;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.625rem;
+  --text-xl: 1.375rem;
+  --text-xl--line-height: 1.75rem;
+  --text-display: 2.5rem; /* big numbers */
+  --text-display--line-height: 1;
+  --tracking-eyebrow: 0.14em;
+
+  /* Spacing: Tailwind's 0.25rem base plus named layout gaps. */
+  --spacing-panel: 0.75rem; /* padding inside floating panels */
+  --spacing-gutter: 0.5rem; /* gap between floating panels and the viewport edge */
+
+  /* Shadows, tinted by the active theme. */
+  --shadow-xs: 0 1px 1px rgb(var(--shadow-color) / calc(var(--shadow-opacity) * 0.6));
+  --shadow-sm: 0 1px 2px rgb(var(--shadow-color) / var(--shadow-opacity));
+  --shadow-md: 0 2px 6px rgb(var(--shadow-color) / var(--shadow-opacity));
+  --shadow-lg: 0 6px 18px rgb(var(--shadow-color) / var(--shadow-opacity));
+  --shadow-panel: 0 8px 24px rgb(var(--shadow-color) / calc(var(--shadow-opacity) * 1.8));
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --shadow-marker: 0 1px 3px rgb(0 0 0 / 0.35);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -60,6 +216,7 @@ body {
   --color-card: var(--card);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
+  --radius-xs: calc(var(--radius) * 0.375);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -69,11 +226,20 @@ body {
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* Floating panel surface (Files, tool palette, toolbar buttons). */
+@utility panel {
+  background-color: var(--card);
+  color: var(--card-foreground);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-panel);
+}
+
 /* Uppercase tracked label ("eyebrow"), in the display face. */
 .eyebrow {
   font-family: var(--font-display);
   font-weight: 600;
-  letter-spacing: 0.14em;
+  letter-spacing: var(--tracking-eyebrow);
   text-transform: uppercase;
 }
 
@@ -93,6 +259,16 @@ body {
   .maplibregl-popup-tip {
     @apply hidden!;
   }
+  /* Desktop: the elevation card floats over the map; keep attribution above it. */
+  @media (min-width: 40rem) {
+    .maplibregl-ctrl-bottom-left,
+    .maplibregl-ctrl-bottom-right {
+      margin-bottom: calc(var(--chart-h, 0px) + 1.5rem);
+    }
+    .maplibregl-ctrl-bottom-left {
+      margin-left: 0.5rem;
+    }
+  }
   .maplibregl-ctrl-attrib {
     @apply bg-background! text-muted-foreground! border-border! rounded-md! border! shadow-sm!;
   }
@@ -104,5 +280,17 @@ body {
   }
   .maplibregl-ctrl-attrib-button {
     @apply bg-transparent! dark:invert;
+  }
+}
+
+/* Reduced motion: no animation or transition anywhere, whatever a component asks for. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

@@ -42,9 +42,9 @@ export const HANDLE_MARGIN_PX = 10;
 // matching how much thicker the sides are than the top/bottom) leaves
 // enough budget on both axes for the *inside* to curve too, not just the
 // outside.
-const HANDLE_BORDER_PX = 12;
-const FRAME_BORDER_PX = 5;
-const INNER_CORNER_RADIUS_PX = 5;
+const HANDLE_BORDER_PX = 2;
+const FRAME_BORDER_PX = 2;
+const INNER_CORNER_RADIUS_PX = 2;
 const FRAME_CORNER_RADIUS = `${INNER_CORNER_RADIUS_PX + HANDLE_BORDER_PX}px / ${INNER_CORNER_RADIUS_PX + FRAME_BORDER_PX}px`;
 
 // Timeline-style zoom: the chart shows a *view* window of the route,
@@ -117,8 +117,41 @@ function buildChartGeometry(route: ReferenceRoute, view: ViewRange, marginFracti
   const [lastX] = toXY(sampled[sampled.length - 1].km, sampled[sampled.length - 1].elevationM);
   const areaPath = `${linePath} L${lastX},${PAD_Y + innerH} L${firstX},${PAD_Y + innerH} Z`;
 
-  return { linePath, areaPath, minEle, maxEle };
+  // The same area cut into runs of similar steepness, for the slope-coloured fill.
+  const baseY = PAD_Y + innerH;
+  const slopeRuns: { d: string; step: number }[] = [];
+  let run: { pts: [number, number][]; step: number } | null = null;
+  const flush = () => {
+    if (!run || run.pts.length < 2) return;
+    const top = run.pts.map(([x, y], i) => `${i === 0 ? "M" : "L"}${x},${y}`).join(" ");
+    const last = run.pts[run.pts.length - 1][0];
+    slopeRuns.push({ d: `${top} L${last},${baseY} L${run.pts[0][0]},${baseY} Z`, step: run.step });
+  };
+  sampled.forEach((p, i) => {
+    const xy = toXY(p.km, p.elevationM);
+    if (i === 0) {
+      run = { pts: [xy], step: -1 };
+      return;
+    }
+    const step = slopeStep(p.gradientPercent);
+    if (run && run.step === -1) run.step = step;
+    if (run && run.step !== step) {
+      flush();
+      run = { pts: [run.pts[run.pts.length - 1], xy], step };
+    } else run?.pts.push(xy);
+  });
+  flush();
+
+  return { linePath, areaPath, slopeRuns, minEle, maxEle };
 }
+
+// Steepness (either direction) to the four-step slope ramp tokens: slope-1
+// is flat, slope-4 (the accent) is 9% and steeper.
+function slopeStep(gradientPercent: number): 0 | 1 | 2 | 3 {
+  const g = Math.abs(gradientPercent);
+  return g < 3 ? 0 : g < 6 ? 1 : g < 9 ? 2 : 3;
+}
+const SLOPE_FILL = ["fill-slope-1", "fill-slope-2", "fill-slope-3", "fill-slope-4"] as const;
 
 interface RulerTick {
   km: number;
@@ -196,6 +229,24 @@ export interface RouteElevationSelectorProps {
   // importedSequenceSpans), in clip order — tinted with the clip's own color
   // so it's clear which part of the reference the imported effort covers.
   importedSpans?: ImportedRouteSpan[];
+  // Classes for the chart area itself (its height); the root also holds the
+  // optional `below` row and the distance ruler.
+  chartClassName?: string;
+  // A row between the chart and the ruler, e.g. the imports track. It shares
+  // the chart's km axis because it sits in the same container.
+  below?: React.ReactNode;
+}
+
+// Evenly spaced, round elevation ticks inside [lo, hi] (in display units).
+function niceTicks(lo: number, hi: number, count = 4): number[] {
+  const span = hi - lo;
+  if (!(span > 0)) return [Math.round(lo)];
+  const raw = span / count;
+  const pow = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * pow).find((st) => st >= raw) ?? raw;
+  const out: number[] = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(Math.round(v * 100) / 100);
+  return out;
 }
 
 type DragHandle = "start" | "end" | "move" | null;
@@ -236,6 +287,8 @@ export default function RouteElevationSelector({
   onHoverKm,
   onViewChange,
   importedSpans,
+  chartClassName,
+  below,
 }: RouteElevationSelectorProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const draggingRef = useRef<DragHandle>(null);
@@ -287,12 +340,21 @@ export default function RouteElevationSelector({
   // Capped at 0.49 so a very narrow container can't invert start/end.
   const marginFraction = containerWidthPx > 0 ? Math.min(0.49, HANDLE_MARGIN_PX / containerWidthPx) : 0;
 
-  const { linePath, areaPath, minEle, maxEle } = useMemo(
+  const { linePath, slopeRuns, minEle, maxEle } = useMemo(
     () => buildChartGeometry(route, view, marginFraction),
     [route, view, marginFraction],
   );
 
   const viewSpan = view.endKm - view.startKm;
+
+  // Elevation gridlines and labels, in the unit's elevation scale (m or ft).
+  const eleScale = unit === "mi" ? 3.28084 : 1;
+  const yTicks = niceTicks(minEle * eleScale, maxEle * eleScale).map((v) => {
+    const m = v / eleScale;
+    const innerH = CHART_HEIGHT - PAD_Y * 2;
+    const yPct = ((PAD_Y + innerH - ((m - minEle) / (maxEle - minEle || 1)) * innerH) / CHART_HEIGHT) * 100;
+    return { label: Math.round(v).toLocaleString("en-US"), yPct };
+  });
 
   const kmToPct = (km: number): number =>
     viewSpan === 0
@@ -492,9 +554,12 @@ export default function RouteElevationSelector({
   const selectionInView = endKm >= view.startKm && startKm <= view.endKm;
   const rulerTicks = buildRulerTicks(view, containerWidthPx * (1 - 2 * marginFraction), unit);
   // Spans keep their clip index (for color) even when scrolled out of view.
+  // The import mock drops the selection window: the span tints take over.
+  const showSelection = !(importedSpans && importedSpans.length > 0);
   const visibleSpans = (importedSpans ?? [])
     .map((span, i) => ({
       span,
+      index: i,
       palette: CLIP_PALETTE[i % CLIP_PALETTE.length],
       leftPct: clampPct(kmToPct(span.startKm)),
       rightPct: clampPct(kmToPct(span.endKm)),
@@ -533,7 +598,7 @@ export default function RouteElevationSelector({
         {/* Flips to the left of the line near the right edge. */}
         <div
           className={cn(
-            "bg-foreground text-background absolute top-1 rounded px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap tabular-nums",
+            "bg-foreground text-background absolute top-1 rounded px-1.5 py-0.5 text-2xs font-medium whitespace-nowrap tabular-nums",
             xPct > 70 ? "right-1.5" : "left-1.5",
           )}
         >
@@ -551,7 +616,7 @@ export default function RouteElevationSelector({
     // Pointer handlers live here so dragging the ruler pans too.
     <div
       ref={containerRef}
-      className={cn("flex touch-none select-none flex-col overflow-hidden", className)}
+      className={cn("ml-12 flex touch-none select-none flex-col [clip-path:inset(0_0_0_-3rem)]", className)}
       onPointerDownCapture={trackPointerDown}
       onPointerMoveCapture={trackPointerMove}
       onPointerUpCapture={trackPointerUp}
@@ -560,7 +625,12 @@ export default function RouteElevationSelector({
       onPointerMove={trackHover}
       onPointerLeave={() => updateHover(null)}
     >
-      <div className="relative min-h-0 flex-1">
+      <div className={cn("relative min-h-0", chartClassName ?? "flex-1")}>
+        {yTicks.map((t) => (
+          <div key={t.label} aria-hidden className="border-[color:var(--grid)] pointer-events-none absolute inset-x-0 border-t" style={{ top: `${t.yPct}%` }}>
+            <span className="font-display text-muted-foreground absolute right-full mr-2 -translate-y-1/2 text-xs tabular-nums">{t.label}</span>
+          </div>
+        ))}
         <svg
           viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
           preserveAspectRatio="none"
@@ -568,32 +638,35 @@ export default function RouteElevationSelector({
           role="img"
           aria-label={`Elevation profile from km ${Math.round(view.startKm)} to ${Math.round(view.endKm)}, ranging from ${Math.round(minEle)} to ${Math.round(maxEle)} meters`}
         >
-          <path d={areaPath} className="fill-primary/10" />
-          <path d={linePath} className="fill-none stroke-primary stroke-2" />
-          {/* Instagram-trim-style dimming: darken everything outside the
-              selection instead of tinting inside it, so the selected range
-              reads as a bright "window" cut into a dimmed strip. */}
-          <rect x={0} y={0} width={(clampPct(startPct) / 100) * CHART_WIDTH} height={CHART_HEIGHT} className="fill-black/55" />
-          <rect
-            x={(clampPct(endPct) / 100) * CHART_WIDTH}
+          {slopeRuns.map((r, i) => (
+            <path key={i} d={r.d} className={SLOPE_FILL[r.step]} />
+          ))}
+          <path d={linePath} className="stroke-foreground fill-none stroke-[1.5]" vectorEffect="non-scaling-stroke" />
+          {/* The selection reads as a tinted window over the chart. */}
+          {showSelection && <rect
+            x={(clampPct(startPct) / 100) * CHART_WIDTH}
             y={0}
-            width={CHART_WIDTH - (clampPct(endPct) / 100) * CHART_WIDTH}
+            width={((clampPct(endPct) - clampPct(startPct)) / 100) * CHART_WIDTH}
             height={CHART_HEIGHT}
-            className="fill-black/55"
-          />
+            className="fill-primary/15"
+          />}
         </svg>
 
         {/* Converted span of each imported clip: tinted wash plus a solid
             baseline bar in the clip's color. Purely visual and below the
             selection frame/handles, so it never intercepts their drags. */}
-        {visibleSpans.map(({ span, palette, leftPct, rightPct }) => (
+        {visibleSpans.map(({ span, index, palette, leftPct, rightPct }) => (
           <div
             key={span.id}
             aria-hidden
             className={cn("pointer-events-none absolute inset-y-0", palette.span)}
             style={{ left: `${leftPct}%`, width: `${rightPct - leftPct}%` }}
           >
+            <div className={cn("absolute inset-x-0 top-0 h-1", palette.dot)} />
             <div className={cn("absolute inset-x-0 bottom-0 h-1", palette.dot)} />
+            <div className={cn("text-2xs absolute top-2 left-1.5 flex size-[18px] items-center justify-center rounded-full font-bold text-black", palette.dot)}>
+              {index + 1}
+            </div>
           </div>
         ))}
 
@@ -606,7 +679,7 @@ export default function RouteElevationSelector({
             This box also IS the "move whole window" drag target — grab
             anywhere inside it, away from the edge strips below, to slide the
             selection without resizing it. */}
-        {selectionInView && (
+        {showSelection && selectionInView && (
           <div
             data-handle="move"
             onPointerDown={beginDrag}
@@ -634,7 +707,7 @@ export default function RouteElevationSelector({
             grip-line mark — the visible "handle" look comes entirely from the
             box's border, not from these. Hidden while their edge is scrolled
             out of view. */}
-        {startInView && (
+        {showSelection && startInView && (
           <div
             data-handle="start"
             onPointerDown={beginDrag}
@@ -656,10 +729,10 @@ export default function RouteElevationSelector({
             )}
             style={{ left: `${startPct}%` }}
           >
-            <div className="h-4 w-0.5 bg-primary-foreground/80" />
+            <div className="bg-primary ring-card h-7 w-2 rounded-full ring-2" />
           </div>
         )}
-        {endInView && (
+        {showSelection && endInView && (
           <div
             data-handle="end"
             onPointerDown={beginDrag}
@@ -681,34 +754,27 @@ export default function RouteElevationSelector({
             )}
             style={{ left: `${endPct}%` }}
           >
-            <div className="h-4 w-0.5 bg-primary-foreground/80" />
+            <div className="bg-primary ring-card h-7 w-2 rounded-full ring-2" />
           </div>
         )}
         {crosshair}
       </div>
 
+      {below && (
+        <div data-handle="below" onPointerDown={(e) => e.stopPropagation()}>
+          {below}
+        </div>
+      )}
+
       {/* Distance ruler, like an editor's timecode strip: ticks hang from a
           baseline, majors labelled, with the selected range shaded so it's
           easy to read its span against the scale. */}
-      <div className="relative h-5 shrink-0 border-t border-border" aria-hidden>
-        {selectionInView && (
-          <div
-            className="absolute inset-y-0 bg-primary/15"
-            style={{ left: `${clampPct(startPct)}%`, width: `${clampPct(endPct) - clampPct(startPct)}%` }}
-          />
-        )}
-        {visibleSpans.map(({ span, palette, leftPct, rightPct }) => (
-          <div
-            key={span.id}
-            className={cn("absolute inset-y-0", palette.span)}
-            style={{ left: `${leftPct}%`, width: `${rightPct - leftPct}%` }}
-          />
-        ))}
+      <div className="relative h-5 shrink-0" aria-hidden>
         {rulerTicks.map((tick) => (
           <div key={tick.km} className="absolute top-0" style={{ left: `${kmToPct(tick.km)}%` }}>
             <div className={cn("w-px bg-muted-foreground/60", tick.major ? "h-2" : "h-1")} />
             {tick.label && (
-              <span className="absolute left-0 top-2 -translate-x-1/2 whitespace-nowrap text-[10px] leading-none text-muted-foreground tabular-nums">
+              <span className="absolute left-0 top-2 -translate-x-1/2 whitespace-nowrap text-2xs leading-none text-muted-foreground tabular-nums">
                 {tick.label}
               </span>
             )}

@@ -1,10 +1,12 @@
 import type { Metadata, Viewport } from "next";
-import { Barlow_Condensed, Geist } from "next/font/google";
+import { Barlow, Barlow_Condensed } from "next/font/google";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import "./globals.css";
+import { THEME_INIT_SCRIPT } from "@/lib/themeScript";
 import { cn } from "@/lib/utils";
 
-const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
+// Body face: Barlow, the humanist sibling of the Barlow Condensed display face.
+const barlow = Barlow({ weight: ["400", "500", "600", "700"], subsets: ["latin"], variable: "--font-sans" });
 
 // Display face: a condensed grotesk used for headings, uppercase labels and
 // big numbers (font-display), matching the other Adventurizer apps.
@@ -31,12 +33,17 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#e34234",
+  themeColor: "#e03910",
+  // Draw under the notch and home bar; floating UI pads itself with env(safe-area-inset-*).
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={cn(geist.variable, barlowCondensed.variable)}>
+    <html lang="en" className={cn(barlow.variable, barlowCondensed.variable)} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body>
         <TooltipProvider>{children}</TooltipProvider>
       </body>

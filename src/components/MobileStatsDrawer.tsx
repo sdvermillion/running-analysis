@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 // height animating, so it always opens from the exact seam with the strip
 // below regardless of that strip's own (content-driven) height, rather than
 // a hardcoded offset that could drift out of sync with it.
-const COLLAPSED_HEIGHT_CLASS = "max-h-11";
+const COLLAPSED_HEIGHT_CLASS = "max-h-[4.75rem]";
 // A cap relative to the map's own height, not a fixed height — animating
 // max-height (rather than height) lets a short panel stop growing once its
 // content does, instead of stretching to fill the cap and leaving dead
@@ -41,30 +41,28 @@ export default function MobileStatsDrawer({
           tabIndex={-1}
           aria-hidden
           onClick={() => setOpen(false)}
-          className="pointer-events-auto absolute inset-0 bg-black/10"
+          className="pointer-events-auto absolute inset-0"
         />
       )}
       <div
         className={cn(
-          "bg-card text-card-foreground pointer-events-auto absolute inset-x-0 bottom-0 flex flex-col rounded-t-2xl border-t shadow-2xl transition-[max-height] duration-300 ease-out motion-reduce:transition-none",
+          "bg-card text-card-foreground pointer-events-auto absolute inset-x-0 bottom-0 flex flex-col rounded-t-2xl border-t shadow-[0_-8px_24px_rgb(var(--shadow-color)/0.12)] transition-[max-height] duration-300 ease-out motion-reduce:transition-none",
           open ? OPEN_HEIGHT_CLASS : COLLAPSED_HEIGHT_CLASS,
         )}
       >
+        <span className="bg-border mx-auto mt-2 mb-1 h-1 w-9 shrink-0 rounded-full" aria-hidden />
         <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
           aria-expanded={open}
           aria-label={open ? `Hide ${label}` : `Show ${label}`}
-          className="flex shrink-0 flex-col items-center gap-1.5 px-4 pt-2 pb-2.5"
+          className="border-border flex min-h-11 shrink-0 items-center justify-between gap-2 border-t px-4 py-2"
         >
-          <span className="bg-border h-1 w-9 shrink-0 rounded-full" aria-hidden />
-          <span className="flex w-full items-center justify-between gap-2">
-            <span className="min-w-0 flex-1 truncate text-left text-sm font-medium">{peek}</span>
-            <ChevronUp
-              className={cn("text-muted-foreground size-4 shrink-0 transition-transform", open && "rotate-180")}
-            />
-          </span>
+          <span className="min-w-0 flex-1 truncate text-left text-[15px] font-semibold">{peek}</span>
+          <ChevronUp
+            className={cn("text-muted-foreground size-4 shrink-0 transition-transform", !open && "rotate-180")}
+          />
         </button>
       </div>
     </div>

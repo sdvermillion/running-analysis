@@ -2,7 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { HANDLE_MARGIN_PX } from "@/components/RouteElevationSelector";
-import { placeImportedRoutes, type ImportedRoute, type PlacedImportedRoute } from "@/lib/importedRoute";
+import { ClipBadge } from "@/components/ImportedRouteComparisonPanel";
+import {
+  placeImportedRoutes,
+  type ImportedRoute,
+  type PlacedImportedRoute,
+} from "@/lib/importedRoute";
 import { CLIP_PALETTE } from "@/lib/clipPalette";
 import { cn } from "@/lib/utils";
 
@@ -15,6 +20,9 @@ export interface ImportedRouteLayerProps {
   view: ViewRange;
   routes: ImportedRoute[];
   layerOffsetKm: number;
+  // Where each import's effort lands on the reference chart; dotted connectors
+  // join these to the clip cards below.
+  spans?: { id: string; startKm: number; endKm: number }[];
   onLayerOffsetChange: (next: number) => void;
   className?: string;
 }
@@ -36,6 +44,7 @@ export default function ImportedRouteLayer({
   view,
   routes,
   layerOffsetKm,
+  spans = [],
   onLayerOffsetChange,
   className,
 }: ImportedRouteLayerProps) {
@@ -54,36 +63,37 @@ export default function ImportedRouteLayer({
     return () => observer.disconnect();
   }, []);
 
-  const marginFraction = containerWidthPx > 0 ? Math.min(0.49, HANDLE_MARGIN_PX / containerWidthPx) : 0;
+  const marginFraction =
+    containerWidthPx > 0
+      ? Math.min(0.49, HANDLE_MARGIN_PX / containerWidthPx)
+      : 0;
   const viewSpan = view.endKm - view.startKm;
 
   const kmToPct = (km: number): number =>
     viewSpan === 0
       ? marginFraction * 100
-      : (marginFraction + ((km - view.startKm) / viewSpan) * (1 - 2 * marginFraction)) * 100;
+      : (marginFraction +
+          ((km - view.startKm) / viewSpan) * (1 - 2 * marginFraction)) *
+        100;
 
-  const placed = useMemo(() => placeImportedRoutes(routes, layerOffsetKm), [routes, layerOffsetKm]);
+  const placed = useMemo(
+    () => placeImportedRoutes(routes, layerOffsetKm),
+    [routes, layerOffsetKm],
+  );
 
-  const { minEle, maxEle } = useMemo(() => {
-    const visible = placed.filter((p) => p.endKm >= view.startKm && p.startKm <= view.endKm);
-    const pool = visible.length > 0 ? visible : placed;
+  const CURVE_TOP = 42;
+  const CURVE_BOTTOM = 94;
+  const clipPath = (p: PlacedImportedRoute): string => {
     let lo = Infinity;
     let hi = -Infinity;
-    for (const p of pool) {
-      for (const pt of p.route.profile) {
-        if (pt.elevationM < lo) lo = pt.elevationM;
-        if (pt.elevationM > hi) hi = pt.elevationM;
-      }
+    for (const pt of p.route.profile) {
+      if (pt.elevationM < lo) lo = pt.elevationM;
+      if (pt.elevationM > hi) hi = pt.elevationM;
     }
-    if (!Number.isFinite(lo)) return { minEle: 0, maxEle: 1 };
-    return { minEle: lo, maxEle: hi };
-  }, [placed, view.startKm, view.endKm]);
-  const eleSpan = maxEle - minEle || 1;
-
-  const clipPath = (p: PlacedImportedRoute): string => {
+    const range = hi - lo || 1;
     const toXY = (km: number, elevationM: number): [number, number] => [
       kmToPct(km),
-      100 - ((elevationM - minEle) / eleSpan) * 100,
+      CURVE_BOTTOM - ((elevationM - lo) / range) * (CURVE_BOTTOM - CURVE_TOP),
     ];
     const line = p.route.profile
       .map((pt, i) => `${i === 0 ? "M" : "L"}${toXY(p.startKm + pt.km, pt.elevationM).join(",")}`)
@@ -96,7 +106,9 @@ export default function ImportedRouteLayer({
   // When the reference chart is zoomed or panned away from the clips, a
   // drag's km-per-pixel is the (tiny) view scale, so they'd be effectively
   // unreachable — see beginPan.
-  const anyClipInView = placed.some((p) => p.endKm >= view.startKm && p.startKm <= view.endKm);
+  const anyClipInView = placed.some(
+    (p) => p.endKm >= view.startKm && p.startKm <= view.endKm,
+  );
 
   const beginPan = (e: React.PointerEvent<HTMLDivElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -107,7 +119,14 @@ export default function ImportedRouteLayer({
       const rect = containerRef.current!.getBoundingClientRect();
       const usableWidthPx = rect.width * (1 - 2 * marginFraction);
       if (usableWidthPx > 0) {
-        const fraction = Math.max(0, Math.min(1, (e.clientX - rect.left - marginFraction * rect.width) / usableWidthPx));
+        const fraction = Math.max(
+          0,
+          Math.min(
+            1,
+            (e.clientX - rect.left - marginFraction * rect.width) /
+              usableWidthPx,
+          ),
+        );
         anchorOffsetKm = view.startKm + fraction * viewSpan;
         onLayerOffsetChange(anchorOffsetKm);
       }
@@ -120,7 +139,8 @@ export default function ImportedRouteLayer({
     const rect = containerRef.current!.getBoundingClientRect();
     const usableWidthPx = rect.width * (1 - 2 * marginFraction);
     if (usableWidthPx <= 0) return;
-    const deltaKm = ((e.clientX - pan.anchorClientX) / usableWidthPx) * viewSpan;
+    const deltaKm =
+      ((e.clientX - pan.anchorClientX) / usableWidthPx) * viewSpan;
     onLayerOffsetChange(pan.anchorOffsetKm + deltaKm);
   };
   const endPan = () => {
@@ -141,7 +161,8 @@ export default function ImportedRouteLayer({
           className,
         )}
       >
-        Import a route above to see it here, laid out against the reference route
+        Import a route above to see it here, laid out against the reference
+        route
       </div>
     );
   }
@@ -153,25 +174,128 @@ export default function ImportedRouteLayer({
       onPointerMove={continuePan}
       onPointerUp={endPan}
       onPointerCancel={endPan}
-      className={cn("relative touch-none cursor-grab overflow-hidden active:cursor-grabbing", className)}
+      className={cn(
+        "relative touch-none cursor-grab active:cursor-grabbing",
+        className,
+      )}
     >
-      <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full">
+      {/* Dotted connectors from each span's edges on the chart above down to
+          the matching clip card's edges. */}
+      <svg
+        viewBox="0 0 100 100"
+        preserveAspectRatio="none"
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 bottom-full h-8 w-full max-sm:h-6 overflow-visible"
+      >
+        {placed.flatMap((p, i) => {
+          const span = spans.find((sp) => sp.id === p.route.id);
+          if (!span) return [];
+          const hex = CLIP_PALETTE[i % CLIP_PALETTE.length].hex;
+          const band = (
+            <polygon
+              key={`${p.route.id}-band`}
+              points={`${kmToPct(span.startKm)},0 ${kmToPct(span.endKm)},0 ${kmToPct(p.endKm)},100 ${kmToPct(p.startKm)},100`}
+              style={{
+                fill: `color-mix(in srgb, ${hex} var(--clip-band-mix), transparent)`,
+              }}
+            />
+          );
+          return [
+            band,
+            ...[
+              [span.startKm, p.startKm],
+              [span.endKm, p.endKm],
+            ].map(([from, to], k) => (
+              <line
+                key={`${p.route.id}-${k}`}
+                x1={kmToPct(from)}
+                y1={0}
+                x2={kmToPct(to)}
+                y2={100}
+                stroke={hex}
+                strokeWidth={1.5}
+                strokeDasharray="2 3"
+                vectorEffect="non-scaling-stroke"
+              />
+            )),
+          ];
+        })}
+      </svg>
+      <div className="absolute inset-0 overflow-hidden rounded-md">
+        {/* Each clip is a bordered card in its colour. */}
         {placed.map((p, i) => {
-          const palette = CLIP_PALETTE[i % CLIP_PALETTE.length];
+          const hex = CLIP_PALETTE[i % CLIP_PALETTE.length].hex;
+          const left = kmToPct(p.startKm);
           return (
-            <path
-              key={p.route.id}
-              d={clipPath(p)}
-              vectorEffect="non-scaling-stroke"
-              className={cn("stroke-2", palette.stroke, palette.fill)}
+            <div
+              key={`card-${p.route.id}`}
+              aria-hidden
+              className="pointer-events-none absolute inset-y-0 rounded-md border-[1.5px]"
+              style={{
+                left: `${left}%`,
+                width: `${Math.max(kmToPct(p.endKm) - left, 0)}%`,
+                borderColor: hex,
+                backgroundColor: `color-mix(in srgb, ${hex} var(--clip-card-mix), var(--muted))`,
+              }}
             />
           );
         })}
-      </svg>
+        <svg
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          className="pointer-events-none absolute inset-0 h-full w-full"
+        >
+          {placed.map((p, i) => {
+            const palette = CLIP_PALETTE[i % CLIP_PALETTE.length];
+            return (
+              <path
+                key={p.route.id}
+                d={clipPath(p)}
+                vectorEffect="non-scaling-stroke"
+                strokeWidth={2}
+                stroke={palette.hex}
+                style={{
+                  fill: `color-mix(in srgb, ${palette.hex} var(--clip-fill-mix), transparent)`,
+                }}
+              />
+            );
+          })}
+        </svg>
+        {/* Empty remainder: where nothing has been imported yet. */}
+        {(() => {
+          const lastEnd = placed.length
+            ? placed[placed.length - 1].endKm
+            : view.startKm;
+          const left = Math.min(100, kmToPct(Math.max(lastEnd, view.startKm)));
+          const right = kmToPct(view.endKm);
+          return right - left > 1 ? (
+            <div
+              aria-hidden
+              className="border-border bg-muted/60 pointer-events-none absolute inset-y-0 rounded-md border-2 border-dashed"
+              style={{ left: `${left}%`, width: `${right - left}%` }}
+            />
+          ) : null;
+        })()}
+        {placed.map((p, i) => {
+          const left = kmToPct(p.startKm);
+          const width = kmToPct(p.endKm) - left;
+          return (
+            <div
+              key={p.route.id}
+              className="text-foreground pointer-events-none absolute top-1.5 flex items-center gap-1.5 overflow-hidden px-1.5 text-sm font-semibold"
+              style={{ left: `${left}%`, width: `${Math.max(width, 0)}%` }}
+            >
+              <ClipBadge index={i} />
+              <span className="truncate">{p.route.name}</span>
+            </div>
+          );
+        })}
+      </div>
       {!anyClipInView && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-3 text-center">
           <span className="bg-background/85 text-muted-foreground rounded px-2 py-0.5 text-xs">
-            Imported route is outside this view — click or drag here to bring it back
+            Imported route is outside this view — click or drag here to bring it
+            back
           </span>
         </div>
       )}

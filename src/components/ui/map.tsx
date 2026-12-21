@@ -610,7 +610,7 @@ function MarkerContent({ children, className }: MarkerContentProps) {
 
 function DefaultMarkerIcon() {
   return (
-    <div className="relative h-4 w-4 rounded-full border-2 border-white bg-blue-500 shadow-lg" />
+    <div className="relative h-4 w-4 rounded-full border-2 border-marker-ring bg-location shadow-lg" />
   );
 }
 
@@ -824,9 +824,9 @@ const positionClasses = {
   "bottom-right": "bottom-10 right-2",
 };
 
-function ControlGroup({ children }: { children: React.ReactNode }) {
+function ControlGroup({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <div className="border-border bg-background [&>button:not(:last-child)]:border-border flex flex-col overflow-hidden rounded-md border shadow-sm [&>button:not(:last-child)]:border-b">
+    <div className={cn("border-border bg-background [&>button:not(:last-child)]:border-border flex flex-col overflow-hidden rounded-md border shadow-sm [&>button:not(:last-child)]:border-b", className)}>
       {children}
     </div>
   );
@@ -849,7 +849,7 @@ function ControlButton({
       aria-label={label}
       type="button"
       className={cn(
-        "flex size-8 items-center justify-center transition-colors",
+        "flex size-8 items-center justify-center transition-colors max-sm:size-11",
         "first:rounded-t-md last:rounded-b-md",
         "hover:bg-accent dark:hover:bg-accent/40",
         "focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
@@ -932,7 +932,7 @@ function MapControls({
       )}
     >
       {showZoom && (
-        <ControlGroup>
+        <ControlGroup className="max-sm:hidden">
           <ControlButton onClick={handleZoomIn} label="Zoom in">
             <Plus className="size-4" />
           </ControlButton>
@@ -962,7 +962,7 @@ function MapControls({
         </ControlGroup>
       )}
       {showFullscreen && (
-        <ControlGroup>
+        <ControlGroup className="max-sm:hidden">
           <ControlButton onClick={handleFullscreen} label="Toggle fullscreen">
             <Maximize className="size-4" />
           </ControlButton>
@@ -1005,8 +1005,8 @@ function CompassButton({ onClick }: { onClick: () => void }) {
         className="size-5"
         style={{ transformStyle: "preserve-3d" }}
       >
-        <path d="M12 2L16 12H12V2Z" className="fill-red-500" />
-        <path d="M12 2L8 12H12V2Z" className="fill-red-300" />
+        <path d="M12 2L16 12H12V2Z" className="fill-compass-north" />
+        <path d="M12 2L8 12H12V2Z" className="fill-compass-south" />
         <path d="M12 22L16 12H12V22Z" className="fill-muted-foreground/60" />
         <path d="M12 22L8 12H12V22Z" className="fill-muted-foreground/30" />
       </svg>
