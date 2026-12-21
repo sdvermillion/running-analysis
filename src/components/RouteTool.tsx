@@ -46,17 +46,17 @@ const SLOPE_LEGEND = [
 const ZOOM_STEP = 1.6;
 
 // Everything here is client-side: nothing is uploaded. The open files are
-// autosaved to IndexedDB in this browser (imports live in memory only). The
+// autosaved to IndexedDB in this browser, imports included. The
 // active file is the "reference route" the analysis tools work on, so there's
 // an empty state until a GPX is opened.
 export default function RouteTool() {
   const [ws, dispatch] = useReducer(workspaceReducer, initialWorkspace);
-  const restored = useRestoreWorkspace(dispatch);
-  const saveNotice = useWorkspaceAutosave(ws, restored);
   const [unit, setUnit] = useState<Unit>("km");
   // Imports are independent of the reference's geometry (each carries its own
   // profile), so they survive switching the active file.
   const [importedRoutes, setImportedRoutes] = useState<ImportedRoute[]>([]);
+  const restored = useRestoreWorkspace(dispatch, setImportedRoutes);
+  const saveNotice = useWorkspaceAutosave(ws, importedRoutes, restored);
 
   const [tool, setTool] = useState<Tool>("select");
   const [profile, setProfile] = useState<RoutingProfile>("hiking-mountain");
