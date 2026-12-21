@@ -30,7 +30,7 @@ function PopoverContent({
         <PopoverPrimitive.Popup
           data-slot="popover-content"
           className={cn(
-            "bg-popover text-popover-foreground w-72 max-w-[calc(100vw-2rem)] origin-(--transform-origin) rounded-lg border p-3 text-sm shadow-lg outline-none",
+            "bg-popover text-popover-foreground w-72 max-w-[calc(100vw-2rem)] origin-(--transform-origin) rounded-lg border p-3 text-sm shadow-panel outline-none",
             "data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
             className,
           )}

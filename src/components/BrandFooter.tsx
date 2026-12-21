@@ -6,7 +6,7 @@ export const ADVENTURIZER_INSTAGRAM_URL = "https://www.instagram.com/adventurize
 // The parent-brand mark, linking to adventurizer.co.
 export function AdventurizerLogo({ className = "h-8" }: { className?: string }) {
   return (
-    <a href={ADVENTURIZER_URL} target="_blank" rel="noreferrer noopener" className="inline-block">
+    <a href={ADVENTURIZER_URL} target="_blank" rel="noreferrer noopener" className="inline-flex max-sm:p-2.5 max-sm:-m-2.5">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/img/adventurizer_logo.svg" alt="Adventurizer" className={`${className} block w-auto`} />
     </a>

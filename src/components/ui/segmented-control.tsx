@@ -19,6 +19,7 @@ export function SegmentedControl<T extends string>({
   name,
   disabled,
   size = "sm",
+  fill,
   className,
   "aria-label": ariaLabel,
 }: {
@@ -30,6 +31,8 @@ export function SegmentedControl<T extends string>({
   name?: string;
   disabled?: boolean;
   size?: "sm" | "default";
+  // Stretch to the container, options sharing the width equally.
+  fill?: boolean;
   className?: string;
   "aria-label": string;
 }) {
@@ -51,6 +54,7 @@ export function SegmentedControl<T extends string>({
       aria-disabled={disabled || undefined}
       className={cn(
         "bg-muted inline-flex shrink-0 items-center rounded-lg p-0.5",
+        fill && "flex w-full",
         disabled && "opacity-50",
         className,
       )}
@@ -72,10 +76,11 @@ export function SegmentedControl<T extends string>({
             onClick={() => onValueChange(option.value)}
             onKeyDown={(e) => onKeyDown(e, i)}
             className={cn(
+              fill && "flex-1",
               "rounded-md font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed",
-              size === "sm" ? "h-7 px-2.5 text-xs" : "h-8 px-3 text-sm",
+              size === "sm" ? "h-7 px-2.5 text-xs max-sm:h-11 max-sm:min-w-11" : "h-8 px-3 text-sm max-sm:h-11 max-sm:min-w-11",
               selected
-                ? "bg-background text-foreground shadow-sm"
+                ? "bg-card text-foreground shadow-sm"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >

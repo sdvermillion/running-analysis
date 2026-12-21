@@ -30,7 +30,7 @@ export interface EditLayerProps {
 const LINE_HIT_PX = 10;
 const FALLBACK_MESSAGE = "Routing unavailable here, drew a straight line instead.";
 
-const ringed = "rounded-full border-2 border-white shadow-md";
+const ringed = "rounded-full border-2 border-marker-ring shadow-marker";
 
 // All the map-side editing for the active file: placing/dragging/deleting
 // anchors, routed legs, the new-route flow and waypoints. Pure geometry lives
@@ -251,7 +251,7 @@ export default function EditLayer({
       {draft && (
         <MapMarker longitude={draft.lon} latitude={draft.lat}>
           <MarkerContent>
-            <div data-edit-marker className={`${ringed} size-4 bg-green-500`} />
+            <div data-edit-marker className={`${ringed} size-4 bg-route-start`} />
           </MarkerContent>
         </MapMarker>
       )}
@@ -260,7 +260,7 @@ export default function EditLayer({
         track &&
         anchorsToShow.map((a, k) => {
           const p = track.points[a];
-          const end = k === 0 ? "bg-green-500" : k === anchorsToShow.length - 1 ? "bg-red-500" : "bg-white";
+          const end = k === 0 ? "bg-route-start" : k === anchorsToShow.length - 1 ? "bg-route-end" : "bg-marker-ring";
           return (
             <MapMarker
               key={`${file.id}-${k}`}
@@ -273,7 +273,7 @@ export default function EditLayer({
                 <div
                   data-edit-marker
                   title="Drag to move · right-click to delete"
-                  className={`${ringed} size-3.5 ${end} ${end === "bg-white" ? "border-slate-700" : ""}`}
+                  className={`${ringed} size-3.5 ${end} ${end === "bg-marker-ring" ? "border-label" : ""}`}
                   onContextMenu={(e) => {
                     e.preventDefault();
                     deleteAnchor(k);
@@ -299,8 +299,8 @@ export default function EditLayer({
             <div
               data-edit-marker
               title="Drag to move · right-click to delete"
-              className={`size-3.5 rotate-45 border-2 border-white shadow-md ${
-                selectedWaypoint === i ? "bg-primary" : "bg-amber-400"
+              className={`size-3.5 rotate-45 border-2 border-marker-ring shadow-marker ${
+                selectedWaypoint === i ? "bg-primary" : "bg-waypoint"
               }`}
               onContextMenu={(e) => {
                 e.preventDefault();
@@ -309,7 +309,7 @@ export default function EditLayer({
               }}
             />
           </MarkerContent>
-          {w.name && <MarkerLabel className="text-white [text-shadow:0_1px_2px_rgb(0_0_0/0.8)]">{w.name}</MarkerLabel>}
+          {w.name && <MarkerLabel className="text-label-foreground [text-shadow:0_1px_2px_var(--label-shadow)]">{w.name}</MarkerLabel>}
         </MapMarker>
       ))}
     </>

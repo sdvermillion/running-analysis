@@ -32,7 +32,7 @@ export default function DistanceMarkers({ route, unit }: { route: ReferenceRoute
         <MapMarker key={m.value} longitude={m.lon} latitude={m.lat}>
           <MarkerContent>
             <div
-              className="pointer-events-none rounded-full bg-slate-900/80 px-1.5 py-px text-[10px] font-medium text-white tabular-nums shadow"
+              className="pointer-events-none rounded-full bg-label px-1.5 py-px text-2xs font-medium text-label-foreground tabular-nums shadow-marker"
               aria-label={formatDistance(fromUnit(m.value, unit), unit, 0)}
             >
               {m.value}

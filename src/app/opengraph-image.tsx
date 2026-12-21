@@ -8,9 +8,10 @@ export const alt = "RouteLab by Adventurizer — plan and edit GPX routes";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-const INK = "#2e3a4f";
-const PARCHMENT = "#f5ecd9";
-const VERMILION = "#e34234";
+// Satori can't read CSS variables, so these mirror the dark theme tokens in globals.css.
+const INK = "#1b1c1e";
+const PARCHMENT = "#eceae6";
+const VERMILION = "#e03910";
 
 export default async function Image() {
   const [logo, bold, semibold] = await Promise.all([
@@ -35,7 +36,7 @@ export default async function Image() {
           fontFamily: "Barlow Condensed",
           // Satori only paints gradients via backgroundImage, not `background`.
           backgroundColor: INK,
-          backgroundImage: `radial-gradient(circle at 85% 20%, rgba(227,66,52,0.35) 0%, rgba(46,58,79,0) 55%)`,
+          backgroundImage: `radial-gradient(circle at 85% 20%, rgba(224,57,16,0.35) 0%, rgba(27,28,30,0) 55%)`,
         }}
       >
         {/* eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text */}
