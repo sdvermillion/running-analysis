@@ -27,7 +27,6 @@ import { buildReferenceRoute, type ReferenceRoute } from "@/lib/referenceRoute";
 import type { GpxFile } from "@/lib/doc/types";
 import { useWorkspaceAutosave } from "@/components/useWorkspaceAutosave";
 import { initialWorkspace, workspaceReducer, type WorkspaceAction } from "@/lib/doc/workspace";
-import { useWorkspaceAutosave } from "@/components/useWorkspaceAutosave";
 import { formatDistance, type Unit } from "@/lib/format";
 
 // maplibre-gl is browser-only; the blank new-route map loads like the main one.
@@ -47,14 +46,13 @@ const SLOPE_LEGEND = [
 const ZOOM_STEP = 1.6;
 
 // Everything here is client-side: nothing is uploaded. The open files are
-// autosaved to IndexedDB in this browser (imports live in memory only). The active file is
-// the "reference route" the analysis tools work on, so there's an empty state
-// until a GPX is opened.
+// autosaved to IndexedDB in this browser (imports live in memory only). The
+// active file is the "reference route" the analysis tools work on, so there's
+// an empty state until a GPX is opened.
 export default function RouteTool() {
   const [ws, dispatch] = useReducer(workspaceReducer, initialWorkspace);
   const saveNotice = useWorkspaceAutosave(ws);
   const [unit, setUnit] = useState<Unit>("km");
-  const saveNotice = useWorkspaceAutosave(ws);
   // Imports are independent of the reference's geometry (each carries its own
   // profile), so they survive switching the active file.
   const [importedRoutes, setImportedRoutes] = useState<ImportedRoute[]>([]);
@@ -136,7 +134,6 @@ export default function RouteTool() {
           <ToolPalette {...palette} />
           {saveNotice}
         </div>
-          {saveNotice}
       );
     }
     return (
