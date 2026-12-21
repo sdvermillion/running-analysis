@@ -1,0 +1,13 @@
+/node_modules
+/.next/
+/out/
+/build
+/coverage
+.DS_Store
+*.tsbuildinfo
+next-env.d.ts
+.env*
+!.env.example
+
+# Stale vitest cache from the original standalone copy
+/route-tool/

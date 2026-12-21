@@ -1,0 +1,66 @@
+"use client";
+
+import { useState } from "react";
+import { Plus, Upload } from "lucide-react";
+import BrandFooter, { AdventurizerLogo } from "@/components/BrandFooter";
+import { Button } from "@/components/ui/button";
+import { useGpxFilesPicker } from "@/components/useGpxFilesPicker";
+import type { GpxFile } from "@/lib/doc/types";
+import { cn } from "@/lib/utils";
+
+// First screen: nothing to show until a GPX is opened. Accepts files by button
+// or by dropping them anywhere on the page.
+export default function ReferenceEmptyState({
+  onFiles,
+  onNewRoute,
+}: {
+  onFiles: (files: GpxFile[]) => void;
+  onNewRoute: () => void;
+}) {
+  const picker = useGpxFilesPicker(onFiles, () => 0);
+  const [dragging, setDragging] = useState(false);
+
+  return (
+    <main
+      className="flex h-[100dvh] w-screen flex-col items-center justify-center gap-8 overflow-y-auto p-6"
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragging(false);
+        if (e.dataTransfer.files?.length) picker.load(e.dataTransfer.files);
+      }}
+    >
+      <div
+        className={cn(
+          "bg-card flex w-full max-w-md flex-col items-center gap-4 rounded-2xl border-2 border-dashed p-10 text-center transition-colors",
+          dragging && "border-primary bg-accent",
+        )}
+      >
+        <AdventurizerLogo className="h-10" />
+        <h1 className="font-display text-3xl font-bold tracking-wide uppercase">
+          Route<span className="text-primary">Lab</span>
+        </h1>
+        <p className="text-muted-foreground text-sm">
+          Draw a new route on the map, or open one or more GPX files. Pick sections of a route to see distance, elevation and flat-equivalent effort,
+          then import other activities to see how they would map onto it.
+        </p>
+        {picker.input}
+        <Button onClick={picker.open}>
+          <Upload className="size-4" />
+          Open GPX files
+        </Button>
+        <Button variant="outline" onClick={onNewRoute}>
+          <Plus className="size-4" />
+          New route
+        </Button>
+        <p className="text-muted-foreground text-xs">or drop them here. Files stay in your browser.</p>
+        {picker.error && <p className="text-destructive text-sm">{picker.error}</p>}
+      </div>
+      <BrandFooter />
+    </main>
+  );
+}

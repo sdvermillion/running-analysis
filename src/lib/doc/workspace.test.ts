@@ -1,0 +1,101 @@
+import { describe, expect, it } from "vitest";
+import type { GpxFile } from "./types";
+import { initialWorkspace, workspaceReducer, type WorkspaceAction, type WorkspaceState } from "./workspace";
+
+const file = (id: string): GpxFile => ({
+  id,
+  name: id,
+  color: "#000",
+  visible: true,
+  segments: [[]],
+  waypoints: [],
+});
+
+const run = (actions: WorkspaceAction[], from: WorkspaceState = initialWorkspace) =>
+  actions.reduce(workspaceReducer, from);
+
+describe("workspaceReducer", () => {
+  it("adds files and activates the last one", () => {
+    const s = run([{ type: "add", files: [file("a"), file("b")] }]);
+    expect(s.files.map((f) => f.id)).toEqual(["a", "b"]);
+    expect(s.activeId).toBe("b");
+  });
+
+  it("removing the active file activates a neighbour; removing the last leaves none", () => {
+    let s = run([{ type: "add", files: [file("a"), file("b"), file("c")] }, { type: "setActive", id: "b" }]);
+    s = run([{ type: "remove", id: "b" }], s);
+    expect(s.activeId).toBe("c");
+    s = run([{ type: "remove", id: "c" }, { type: "remove", id: "a" }], s);
+    expect(s.files).toEqual([]);
+    expect(s.activeId).toBeNull();
+  });
+
+  it("renames (trimmed), ignoring blank or unchanged names", () => {
+    const base = run([{ type: "add", files: [file("a")] }]);
+    expect(run([{ type: "rename", id: "a", name: "  Loop  " }], base).files[0].name).toBe("Loop");
+    expect(run([{ type: "rename", id: "a", name: "   " }], base)).toBe(base);
+    expect(run([{ type: "rename", id: "a", name: "a" }], base)).toBe(base);
+  });
+
+  it("duplicates after the original and activates the copy", () => {
+    const s = run([{ type: "add", files: [file("a"), file("b")] }, { type: "duplicate", id: "a", newId: "a2" }]);
+    expect(s.files.map((f) => f.id)).toEqual(["a", "a2", "b"]);
+    expect(s.files[1].name).toBe("a (copy)");
+    expect(s.activeId).toBe("a2");
+  });
+
+  it("moves files and clamps the target index", () => {
+    const base = run([{ type: "add", files: [file("a"), file("b"), file("c")] }]);
+    expect(run([{ type: "move", id: "a", toIndex: 2 }], base).files.map((f) => f.id)).toEqual(["b", "c", "a"]);
+    expect(run([{ type: "move", id: "c", toIndex: -5 }], base).files.map((f) => f.id)).toEqual(["c", "a", "b"]);
+  });
+
+  it("undoes and redoes, and a new edit clears the redo stack", () => {
+    let s = run([{ type: "add", files: [file("a")] }, { type: "rename", id: "a", name: "x" }]);
+    s = run([{ type: "undo" }], s);
+    expect(s.files[0].name).toBe("a");
+    s = run([{ type: "redo" }], s);
+    expect(s.files[0].name).toBe("x");
+    s = run([{ type: "undo" }, { type: "rename", id: "a", name: "y" }], s);
+    expect(s.future).toEqual([]);
+    expect(run([{ type: "redo" }], s)).toBe(s);
+  });
+
+  it("keeps visibility and active selection out of undo history", () => {
+    const base = run([{ type: "add", files: [file("a"), file("b")] }]);
+    const s = run([{ type: "setVisible", id: "a", visible: false }, { type: "setActive", id: "a" }], base);
+    expect(s.past).toBe(base.past);
+    expect(s.files[0].visible).toBe(false);
+  });
+
+  it("undo is a no-op with empty history", () => {
+    expect(run([{ type: "undo" }])).toBe(initialWorkspace);
+  });
+});
+
+describe("editing actions", () => {
+  const pt = (x: number) => ({ lat: 0, lon: x, elevationM: null });
+  const base = run([{ type: "add", files: [file("a")] }]);
+
+  it("setGeometry replaces the single segment and is undoable", () => {
+    const s = run([{ type: "setGeometry", id: "a", points: [pt(0), pt(1)], anchors: [0, 1] }], base);
+    expect(s.files[0].segments).toEqual([[pt(0), pt(1)]]);
+    expect(s.files[0].anchors).toEqual([0, 1]);
+    expect(run([{ type: "undo" }], s).files[0].segments).toEqual([[]]);
+  });
+
+  it("setGeometry ignores multi-segment files", () => {
+    const multi = run([{ type: "add", files: [{ ...file("m"), segments: [[], []] }] }]);
+    expect(run([{ type: "setGeometry", id: "m", points: [pt(0)], anchors: [0] }], multi).files[0].segments).toHaveLength(2);
+  });
+
+  it("adds, updates and removes waypoints", () => {
+    const w = { lat: 1, lon: 2, elevationM: null, name: "A" };
+    let s = run([{ type: "addWaypoint", id: "a", waypoint: w }], base);
+    expect(s.files[0].waypoints).toEqual([w]);
+    s = run([{ type: "updateWaypoint", id: "a", index: 0, patch: { name: "B", lat: 5 } }], s);
+    expect(s.files[0].waypoints[0]).toMatchObject({ name: "B", lat: 5, lon: 2 });
+    s = run([{ type: "removeWaypoint", id: "a", index: 0 }], s);
+    expect(s.files[0].waypoints).toEqual([]);
+  });
+});

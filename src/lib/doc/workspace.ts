@@ -1,0 +1,133 @@
+import type { GpxPoint } from "@/lib/gpx/parseGpx";
+import type { GpxFile, GpxWaypoint } from "./types";
+
+// Per-file line colors on the map, cycled by add order.
+export const FILE_COLORS = ["#e34234", "#0ea5e9", "#f59e0b", "#10b981", "#d946ef", "#6366f1"];
+
+const HISTORY_LIMIT = 100;
+
+interface Snapshot {
+  files: GpxFile[];
+  activeId: string | null;
+}
+
+export interface WorkspaceState extends Snapshot {
+  past: Snapshot[];
+  future: Snapshot[];
+}
+
+export type WorkspaceAction =
+  | { type: "add"; files: GpxFile[] }
+  | { type: "remove"; id: string }
+  | { type: "rename"; id: string; name: string }
+  | { type: "duplicate"; id: string; newId: string }
+  | { type: "move"; id: string; toIndex: number }
+  | { type: "setColor"; id: string; color: string }
+  | { type: "setVisible"; id: string; visible: boolean }
+  | { type: "setActive"; id: string }
+  | { type: "setGeometry"; id: string; points: GpxPoint[]; anchors: number[] }
+  | { type: "addWaypoint"; id: string; waypoint: GpxWaypoint }
+  | { type: "updateWaypoint"; id: string; index: number; patch: Partial<GpxWaypoint> }
+  | { type: "removeWaypoint"; id: string; index: number }
+  | { type: "undo" }
+  | { type: "redo" };
+
+export const initialWorkspace: WorkspaceState = { files: [], activeId: null, past: [], future: [] };
+
+export function nextFileColor(files: GpxFile[]): string {
+  return FILE_COLORS[files.length % FILE_COLORS.length];
+}
+
+// Records the current state for undo, then applies `next`. Visibility and the
+// active selection are view state, so they bypass history.
+function commit(state: WorkspaceState, next: Snapshot): WorkspaceState {
+  const past = [...state.past, { files: state.files, activeId: state.activeId }].slice(-HISTORY_LIMIT);
+  return { ...next, past, future: [] };
+}
+
+export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction): WorkspaceState {
+  const { files, activeId } = state;
+  switch (action.type) {
+    case "add": {
+      if (action.files.length === 0) return state;
+      return commit(state, { files: [...files, ...action.files], activeId: action.files[action.files.length - 1].id });
+    }
+    case "remove": {
+      const idx = files.findIndex((f) => f.id === action.id);
+      if (idx === -1) return state;
+      const rest = files.filter((f) => f.id !== action.id);
+      const nextActive = activeId === action.id ? (rest[Math.min(idx, rest.length - 1)]?.id ?? null) : activeId;
+      return commit(state, { files: rest, activeId: nextActive });
+    }
+    case "rename": {
+      const name = action.name.trim();
+      if (!name || !files.some((f) => f.id === action.id && f.name !== name)) return state;
+      return commit(state, { files: files.map((f) => (f.id === action.id ? { ...f, name } : f)), activeId });
+    }
+    case "duplicate": {
+      const idx = files.findIndex((f) => f.id === action.id);
+      if (idx === -1) return state;
+      const copy: GpxFile = { ...files[idx], id: action.newId, name: `${files[idx].name} (copy)` };
+      return commit(state, { files: [...files.slice(0, idx + 1), copy, ...files.slice(idx + 1)], activeId: copy.id });
+    }
+    case "move": {
+      const from = files.findIndex((f) => f.id === action.id);
+      const to = Math.max(0, Math.min(files.length - 1, action.toIndex));
+      if (from === -1 || from === to) return state;
+      const next = [...files];
+      next.splice(to, 0, next.splice(from, 1)[0]);
+      return commit(state, { files: next, activeId });
+    }
+    case "setColor":
+      return commit(state, {
+        files: files.map((f) => (f.id === action.id ? { ...f, color: action.color } : f)),
+        activeId,
+      });
+    case "setVisible":
+      return { ...state, files: files.map((f) => (f.id === action.id ? { ...f, visible: action.visible } : f)) };
+    case "setActive":
+      return files.some((f) => f.id === action.id) ? { ...state, activeId: action.id } : state;
+    case "setGeometry":
+      return commit(state, {
+        files: files.map((f) =>
+          f.id === action.id && f.segments.length === 1
+            ? { ...f, segments: [action.points], anchors: action.anchors }
+            : f,
+        ),
+        activeId,
+      });
+    case "addWaypoint":
+      return commit(state, {
+        files: files.map((f) =>
+          f.id === action.id ? { ...f, waypoints: [...f.waypoints, action.waypoint] } : f,
+        ),
+        activeId,
+      });
+    case "updateWaypoint":
+      return commit(state, {
+        files: files.map((f) =>
+          f.id === action.id
+            ? { ...f, waypoints: f.waypoints.map((w, i) => (i === action.index ? { ...w, ...action.patch } : w)) }
+            : f,
+        ),
+        activeId,
+      });
+    case "removeWaypoint":
+      return commit(state, {
+        files: files.map((f) =>
+          f.id === action.id ? { ...f, waypoints: f.waypoints.filter((_, i) => i !== action.index) } : f,
+        ),
+        activeId,
+      });
+    case "undo": {
+      const prev = state.past[state.past.length - 1];
+      if (!prev) return state;
+      return { ...prev, past: state.past.slice(0, -1), future: [{ files, activeId }, ...state.future] };
+    }
+    case "redo": {
+      const [next, ...rest] = state.future;
+      if (!next) return state;
+      return { ...next, past: [...state.past, { files, activeId }], future: rest };
+    }
+  }
+}
