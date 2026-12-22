@@ -1,4 +1,5 @@
 import type { GpxPoint } from "@/lib/gpx/parseGpx";
+import { mergeFiles } from "./merge";
 import type { GpxFile, GpxWaypoint } from "./types";
 
 // Per-file line colors on the map, cycled by add order.
@@ -22,6 +23,9 @@ export type WorkspaceAction =
   | { type: "rename"; id: string; name: string }
   | { type: "duplicate"; id: string; newId: string }
   | { type: "move"; id: string; toIndex: number }
+  // Joins the files named by `ids`, in that order, into a new file added after
+  // the last of them. The originals are kept.
+  | { type: "merge"; ids: string[]; newId: string }
   | { type: "setColor"; id: string; color: string }
   | { type: "setVisible"; id: string; visible: boolean }
   | { type: "setActive"; id: string }
@@ -70,6 +74,16 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
       if (idx === -1) return state;
       const copy: GpxFile = { ...files[idx], id: action.newId, name: `${files[idx].name} (copy)` };
       return commit(state, { files: [...files.slice(0, idx + 1), copy, ...files.slice(idx + 1)], activeId: copy.id });
+    }
+    case "merge": {
+      const sources = [...new Set(action.ids)].flatMap((id) => files.find((f) => f.id === id) ?? []);
+      if (sources.length < 2) return state;
+      const merged = mergeFiles(sources, action.newId, nextFileColor(files));
+      const lastIdx = Math.max(...sources.map((f) => files.indexOf(f)));
+      return commit(state, {
+        files: [...files.slice(0, lastIdx + 1), merged, ...files.slice(lastIdx + 1)],
+        activeId: merged.id,
+      });
     }
     case "move": {
       const from = files.findIndex((f) => f.id === action.id);
