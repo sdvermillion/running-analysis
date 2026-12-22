@@ -113,6 +113,7 @@ export default function RouteTool() {
     selectedWaypoint,
     onSelectWaypoint: setSelectedWaypoint,
     status,
+    onDismissStatus: () => setStatus(null),
     dispatch,
   };
   const edit: EditLayerProps = {

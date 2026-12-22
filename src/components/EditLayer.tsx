@@ -9,7 +9,7 @@ import type { GpxFile } from "@/lib/doc/types";
 import { FILE_COLORS, type WorkspaceAction } from "@/lib/doc/workspace";
 import type { GpxPoint } from "@/lib/gpx/parseGpx";
 import { brouterProvider } from "@/lib/routing/brouter";
-import { routeLeg, type LatLon, type RoutingProfile } from "@/lib/routing/routing";
+import { fallbackMessage, routeLeg, type LatLon, type RoutingFailure, type RoutingProfile } from "@/lib/routing/routing";
 
 export type Tool = "select" | "draw" | "new" | "waypoint";
 
@@ -28,7 +28,13 @@ export interface EditLayerProps {
 
 // Pixels around the line within which a click in Select mode adds an anchor.
 const LINE_HIT_PX = 10;
-const FALLBACK_MESSAGE = "Routing unavailable here, drew a straight line instead.";
+
+// What happened while routing one edit. An edit can route several legs; the
+// message is set once, when it finishes, so a later leg that routes fine can't
+// hide an earlier one that fell back.
+interface RouteOutcome {
+  failure?: RoutingFailure;
+}
 
 const ringed = "rounded-full border-2 border-marker-ring shadow-marker";
 
@@ -87,11 +93,16 @@ export default function EditLayer({
   );
 
   const route = useCallback(
-    async (from: LatLon, to: LatLon) => {
+    async (from: LatLon, to: LatLon, outcome: RouteOutcome) => {
       const leg = await routeLeg(from, to, latest.current.profile, brouterProvider);
-      onStatus(leg.fellBack ? FALLBACK_MESSAGE : null);
+      outcome.failure ??= leg.failure;
       return leg.points;
     },
+    [],
+  );
+
+  const report = useCallback(
+    (outcome: RouteOutcome) => onStatus(outcome.failure ? fallbackMessage(outcome.failure) : null),
     [onStatus],
   );
 
@@ -106,17 +117,20 @@ export default function EditLayer({
         const cur = currentTrack();
         if (!cur) return;
         const from = cur.tr.points[cur.tr.points.length - 1];
-        const leg = await route(from, at);
+        const outcome: RouteOutcome = {};
+        const leg = await route(from, at, outcome);
         const next = appendLeg(cur.tr, leg);
         commitGeometry(cur.f.id, next.points, next.anchors);
+        report(outcome);
       }),
-    [enqueue, route, commitGeometry],
+    [enqueue, route, commitGeometry, report],
   );
 
   const createRoute = useCallback(
     (from: LatLon, to: LatLon) =>
       enqueue(async () => {
-        const points = await route(from, to);
+        const outcome: RouteOutcome = {};
+        const points = await route(from, to, outcome);
         const id = crypto.randomUUID();
         dispatch({
           type: "add",
@@ -133,9 +147,11 @@ export default function EditLayer({
           ],
         });
         updateDraft(null);
+        // Switching tool clears the status, so report after it.
         onToolChange("draw");
+        report(outcome);
       }),
-    [enqueue, route, dispatch, onToolChange, updateDraft],
+    [enqueue, route, report, dispatch, onToolChange, updateDraft],
   );
 
   const moveAnchor = useCallback(
@@ -148,18 +164,20 @@ export default function EditLayer({
         let at: GpxPoint = { lat: to.lat, lon: to.lon, elevationM: null };
         let before: GpxPoint[] | null = null;
         let after: GpxPoint[] | null = null;
+        const outcome: RouteOutcome = {};
         if (k > 0) {
-          before = await route(points[anchors[k - 1]], to);
+          before = await route(points[anchors[k - 1]], to, outcome);
           at = before[before.length - 1];
         }
         if (k < last) {
-          after = await route(at, points[anchors[k + 1]]);
+          after = await route(at, points[anchors[k + 1]], outcome);
           if (k === 0) at = after[0];
         }
         const next = replaceAnchor(cur.tr, k, { before, after, at });
         commitGeometry(cur.f.id, next.points, next.anchors);
+        report(outcome);
       }),
-    [enqueue, route, commitGeometry],
+    [enqueue, route, commitGeometry, report],
   );
 
   const deleteAnchor = useCallback(
@@ -172,12 +190,16 @@ export default function EditLayer({
           onStatus("A route needs at least two points.");
           return;
         }
+        const outcome: RouteOutcome = {};
         const bridge =
-          k > 0 && k < anchors.length - 1 ? await route(points[anchors[k - 1]], points[anchors[k + 1]]) : null;
+          k > 0 && k < anchors.length - 1
+            ? await route(points[anchors[k - 1]], points[anchors[k + 1]], outcome)
+            : null;
         const next = removeAnchor(cur.tr, k, bridge);
         commitGeometry(cur.f.id, next.points, next.anchors);
+        report(outcome);
       }),
-    [enqueue, route, commitGeometry, onStatus],
+    [enqueue, route, commitGeometry, report, onStatus],
   );
 
   // Map clicks, per tool.
