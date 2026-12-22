@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, ChevronUp, Copy, Download, Eye, EyeOff, FolderOpen, Pencil, Redo2, Trash2, Undo2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Copy, Download, Eye, EyeOff, FolderOpen, Merge, Pencil, Redo2, Trash2, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useGpxFilesPicker } from "@/components/useGpxFilesPicker";
@@ -64,6 +64,17 @@ export function FilesPanelBody({ files, activeId, canUndo, canRedo, dispatch, to
   const [renaming, setRenaming] = useState<string | null>(null);
   const active = files.find((f) => f.id === activeId) ?? null;
   const activeIndex = active ? files.indexOf(active) : -1;
+  // Merge mode: ids in the order they were picked, which is the join order.
+  // null when not merging. Ids of deleted files are ignored.
+  const [picked, setPicked] = useState<string[] | null>(null);
+  const mergeIds = (picked ?? []).filter((id) => files.some((f) => f.id === id));
+  const merging = picked !== null && files.length >= 2;
+  const togglePicked = (id: string) =>
+    setPicked((p) => (p ?? []).includes(id) ? (p ?? []).filter((x) => x !== id) : [...(p ?? []), id]);
+  const doMerge = () => {
+    dispatch({ type: "merge", ids: mergeIds, newId: crypto.randomUUID() });
+    setPicked(null);
+  };
 
   return (
     <div className="flex min-h-0 flex-col">
@@ -87,21 +98,24 @@ export function FilesPanelBody({ files, activeId, canUndo, canRedo, dispatch, to
       <ul className="flex max-h-[32vh] min-h-[4.5rem] flex-col gap-1.5 overflow-y-auto [scrollbar-width:thin]">
         {files.map((file) => {
           const isActive = file.id === activeId;
+          const order = mergeIds.indexOf(file.id) + 1;
+          const pick = () => (merging ? togglePicked(file.id) : dispatch({ type: "setActive", id: file.id }));
           return (
             <li key={file.id}>
               <div
                 role="button"
                 tabIndex={0}
-                aria-current={isActive}
+                aria-current={merging ? undefined : isActive}
+                aria-pressed={merging ? order > 0 : undefined}
                 className={cn(
                   "flex cursor-pointer items-center gap-3 rounded-sm px-3 py-2.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-                  isActive ? "bg-secondary" : "hover:bg-secondary/60",
+                  (merging ? order > 0 : isActive) ? "bg-secondary" : "hover:bg-secondary/60",
                 )}
-                onClick={() => dispatch({ type: "setActive", id: file.id })}
+                onClick={pick}
                 onKeyDown={(e) => {
                   if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
                     e.preventDefault();
-                    dispatch({ type: "setActive", id: file.id });
+                    pick();
                   }
                 }}
               >
@@ -118,6 +132,17 @@ export function FilesPanelBody({ files, activeId, canUndo, canRedo, dispatch, to
                 >
                   <span className="block w-1.5 self-stretch rounded-[3px] h-9" style={{ backgroundColor: file.color }} />
                 </button>
+                {merging && (
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "font-display flex size-6 shrink-0 items-center justify-center rounded-full border text-xs font-semibold tabular-nums",
+                      order > 0 ? "border-primary bg-primary text-primary-foreground" : "border-input",
+                    )}
+                  >
+                    {order > 0 ? order : ""}
+                  </span>
+                )}
                 <span className="flex min-w-0 flex-1 flex-col">
                   {/* Fixed height: the rename field must not change the row's size. */}
                   <span className="-my-0.5 flex h-7 min-w-0 items-center">
@@ -130,7 +155,7 @@ export function FilesPanelBody({ files, activeId, canUndo, canRedo, dispatch, to
                     )}
                   </span>
                   <span className="font-display text-muted-foreground text-[13px] tabular-nums">
-                    {isActive
+                    {isActive && !merging
                       ? `${formatDistance(totalKm, unit)} · reference route`
                       : `${filePoints(file).length.toLocaleString()} pts`}
                   </span>
@@ -155,7 +180,24 @@ export function FilesPanelBody({ files, activeId, canUndo, canRedo, dispatch, to
 
       {/* Actions for the active file sit outside the scrolling list, so they stay
           put whether or not the list is scrolling and never trigger a scrollbar. */}
-      {active && (
+      {merging && (
+        <div className="mt-2 flex shrink-0 flex-col gap-1.5">
+          <p className="text-muted-foreground text-xs">
+            Pick files in the order to join them. The originals are kept.
+          </p>
+          <div className="flex gap-1.5">
+            <Button size="sm" className="flex-1" disabled={mergeIds.length < 2} onClick={doMerge}>
+              <Merge />
+              {mergeIds.length < 2 ? "Merge" : `Merge ${mergeIds.length} files`}
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => setPicked(null)}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {active && !merging && (
         <div className="flex items-center justify-end gap-0.5 px-1 pt-1">
           <Button variant="ghost" size="icon-xs" aria-label={`Rename ${active.name}`} onClick={() => setRenaming(active.id)}>
             <Pencil />
@@ -168,6 +210,9 @@ export function FilesPanelBody({ files, activeId, canUndo, canRedo, dispatch, to
           </Button>
           <Button variant="ghost" size="icon-xs" aria-label="Duplicate" onClick={() => dispatch({ type: "duplicate", id: active.id, newId: crypto.randomUUID() })}>
             <Copy />
+          </Button>
+          <Button variant="ghost" size="icon-xs" aria-label="Merge files" title="Merge files" disabled={files.length < 2} onClick={() => setPicked([active.id])}>
+            <Merge />
           </Button>
           <Button variant="ghost" size="icon-xs" aria-label="Delete" onClick={() => dispatch({ type: "remove", id: active.id })}>
             <Trash2 />
