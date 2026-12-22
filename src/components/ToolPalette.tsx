@@ -1,6 +1,6 @@
 "use client";
 
-import { MapPin, MousePointer2, PenLine, Plus, Redo2, Route, Trash2, Undo2 } from "lucide-react";
+import { MapPin, MousePointer2, PenLine, Plus, Redo2, Route, Trash2, Undo2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { Tool } from "@/components/EditLayer";
@@ -19,6 +19,7 @@ export interface ToolPaletteProps {
   selectedWaypoint: number | null;
   onSelectWaypoint: (index: number | null) => void;
   status: string | null;
+  onDismissStatus: () => void;
   dispatch: React.Dispatch<WorkspaceAction>;
   canUndo?: boolean;
   canRedo?: boolean;
@@ -46,6 +47,7 @@ export default function ToolPalette({
   selectedWaypoint,
   onSelectWaypoint,
   status,
+  onDismissStatus,
   dispatch,
   canUndo,
   canRedo,
@@ -179,7 +181,15 @@ export default function ToolPalette({
         </p>
       )}
       {status && (
-        <p className={cn(floatingCard, "text-destructive top-[9.5rem] px-3 py-1.5 text-xs sm:top-36")}>{status}</p>
+        <div
+          role="status"
+          className={cn(floatingCard, "top-[9.5rem] flex items-center gap-1 py-1.5 pr-1.5 pl-3 sm:top-36")}
+        >
+          <p className="text-destructive min-w-0 flex-1 text-xs">{status}</p>
+          <Button variant="ghost" size="icon-xs" aria-label="Dismiss message" onClick={onDismissStatus}>
+            <X />
+          </Button>
+        </div>
       )}
     </>
   );

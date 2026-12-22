@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { brouterProvider, parseBrouterGeoJson } from "./brouter";
-import { routeLeg, type RoutingProvider } from "./routing";
+import { fallbackMessage, routeLeg, type RoutingProvider } from "./routing";
 
 const A = { lat: 51.5, lon: -0.12 };
 const B = { lat: 51.51, lon: -0.11 };
@@ -41,6 +41,57 @@ describe("routeLeg", () => {
       expect(leg.fellBack).toBe(true);
       expect(leg.points).toHaveLength(2);
     }
+  });
+
+  it("reports why it fell back, and nothing when it didn't", async () => {
+    const failed = await routeLeg(A, B, "trekking", async () => {
+      throw new Error("HTTP 500");
+    });
+    expect(failed.failure).toBe("unavailable");
+    const ok = await routeLeg(A, B, "trekking", async () => [
+      { lat: 1, lon: 1, elevationM: null },
+      { lat: 2, lon: 2, elevationM: null },
+    ]);
+    expect(ok.failure).toBeUndefined();
+  });
+
+  it("gives up on a request that takes too long, aborts it, and draws a straight line", async () => {
+    let aborted = false;
+    const hung: RoutingProvider = (_f, _t, _p, signal) =>
+      new Promise((_, reject) => {
+        signal?.addEventListener("abort", () => {
+          aborted = true;
+          reject(new Error("aborted"));
+        });
+      });
+    const leg = await routeLeg(A, B, "trekking", hung, undefined, 20);
+    expect(leg).toMatchObject({ fellBack: true, failure: "timeout" });
+    expect(leg.points).toHaveLength(2);
+    expect(aborted).toBe(true);
+  });
+
+  it("cuts off a provider that ignores the abort signal", async () => {
+    const stuck: RoutingProvider = () => new Promise(() => {});
+    const leg = await routeLeg(A, B, "trekking", stuck, undefined, 20);
+    expect(leg).toMatchObject({ fellBack: true, failure: "timeout" });
+  });
+
+  it("does not time out a route that arrives in time", async () => {
+    const quick: RoutingProvider = async () => [
+      { lat: 1, lon: 1, elevationM: null },
+      { lat: 2, lon: 2, elevationM: null },
+    ];
+    const leg = await routeLeg(A, B, "trekking", quick, undefined, 50);
+    expect(leg.fellBack).toBe(false);
+    await new Promise((r) => setTimeout(r, 80));
+  });
+});
+
+describe("fallbackMessage", () => {
+  it("says what happened for each failure", () => {
+    expect(fallbackMessage("timeout")).toMatch(/timed out/);
+    expect(fallbackMessage("unavailable")).toMatch(/unavailable/);
+    expect(fallbackMessage("timeout")).toMatch(/straight line/);
   });
 });
 
