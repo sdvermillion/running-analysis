@@ -34,6 +34,8 @@ export type WorkspaceAction =
   | { type: "updateWaypoint"; id: string; index: number; patch: Partial<GpxWaypoint> }
   | { type: "removeWaypoint"; id: string; index: number }
   | { type: "restore"; files: GpxFile[]; activeId: string | null }
+  // Files opened from a link: replaces any files from an earlier link (ids start with `prefix`).
+  | { type: "loadExternal"; files: GpxFile[]; activeId: string; prefix: string }
   | { type: "undo" }
   | { type: "redo" };
 
@@ -56,6 +58,10 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
     case "add": {
       if (action.files.length === 0) return state;
       return commit(state, { files: [...files, ...action.files], activeId: action.files[action.files.length - 1].id });
+    }
+    case "loadExternal": {
+      const kept = files.filter((f) => !f.id.startsWith(action.prefix));
+      return { files: [...kept, ...action.files], activeId: action.activeId, past: [], future: [] };
     }
     case "remove": {
       const idx = files.findIndex((f) => f.id === action.id);

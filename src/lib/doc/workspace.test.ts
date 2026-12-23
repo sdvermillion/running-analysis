@@ -123,3 +123,16 @@ describe("editing actions", () => {
     expect(s.files[0].waypoints).toEqual([]);
   });
 });
+
+describe("loadExternal", () => {
+  it("replaces earlier link files, keeps the user's own, and clears history", () => {
+    const start = run([{ type: "add", files: [file("mine"), file("url:old")] }]);
+    const s = run(
+      [{ type: "loadExternal", files: [file("url:route"), file("url:a1")], activeId: "url:route", prefix: "url:" }],
+      start,
+    );
+    expect(s.files.map((f) => f.id)).toEqual(["mine", "url:route", "url:a1"]);
+    expect(s.activeId).toBe("url:route");
+    expect(s.past).toEqual([]);
+  });
+});

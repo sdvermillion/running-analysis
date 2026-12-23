@@ -26,6 +26,8 @@ import { buildReferenceRoute, type ReferenceRoute } from "@/lib/referenceRoute";
 import type { GpxFile } from "@/lib/doc/types";
 import { useRestoreWorkspace } from "@/components/useRestoreWorkspace";
 import { useWorkspaceAutosave } from "@/components/useWorkspaceAutosave";
+import { useExternalRoutes } from "@/components/useExternalRoutes";
+import { X } from "lucide-react";
 import { initialWorkspace, workspaceReducer, type WorkspaceAction } from "@/lib/doc/workspace";
 import { formatDistance, type Unit } from "@/lib/format";
 
@@ -56,7 +58,28 @@ export default function RouteTool() {
   // profile), so they survive switching the active file.
   const [importedRoutes, setImportedRoutes] = useState<ImportedRoute[]>([]);
   const restored = useRestoreWorkspace(dispatch, setImportedRoutes);
-  const saveNotice = useWorkspaceAutosave(ws, importedRoutes, restored);
+  const external = useExternalRoutes(dispatch, setImportedRoutes, restored);
+  const saveNotice = (
+    <>
+      {useWorkspaceAutosave(ws, importedRoutes, restored)}
+      {external.error && (
+        <div
+          role="status"
+          className="panel animate-in fade-in-0 fixed top-[calc(max(0.75rem,env(safe-area-inset-top))+7rem)] right-16 left-[4.5rem] z-20 flex items-start gap-2 p-3 text-xs sm:top-24 sm:right-auto sm:left-[408px] sm:w-[360px]"
+        >
+          <p className="text-destructive min-w-0 flex-1">{external.error}</p>
+          <button
+            type="button"
+            aria-label="Dismiss"
+            onClick={external.dismissError}
+            className="text-muted-foreground hover:text-foreground -m-2 grid size-11 shrink-0 place-items-center sm:size-8"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+      )}
+    </>
+  );
 
   const [tool, setTool] = useState<Tool>("select");
   const [profile, setProfile] = useState<RoutingProfile>("hiking-mountain");
@@ -130,7 +153,7 @@ export default function RouteTool() {
 
   // Until the saved workspace has been read, show a blank map-colored screen
   // rather than flashing the empty state.
-  if (!restored) return <div className="bg-muted h-[100dvh] w-screen" />;
+  if (!restored || external.loading) return <div className="bg-muted h-[100dvh] w-screen" />;
 
   if (!activeFile || !route) {
     if (tool === "new") {
