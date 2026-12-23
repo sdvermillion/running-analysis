@@ -51,3 +51,16 @@ export async function readGpxDocumentUrl(url: string, name: string): Promise<Rea
   }
   return { name, ...parseGpxDocument(text) };
 }
+
+// Fetches a GPX by URL and reduces it to its points, for importing as an activity.
+export async function readGpxPointsUrl(url: string): Promise<GpxPoint[]> {
+  let text: string;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(String(res.status));
+    text = await res.text();
+  } catch {
+    throw new GpxParseError("Couldn't load that activity. The link may have expired; open it again from the challenge.");
+  }
+  return parseGpx(text);
+}
