@@ -12,6 +12,8 @@ import { formatDistance, formatElevation, type Unit } from "@/lib/format";
 const BLOG_POST_URL = "https://adventurizer.co/grade-expectations-predicting-performance-on-unseen-routes/";
 
 export interface RouteSegmentStatsPanelProps {
+  // The Share button, shown in the header.
+  shareMenu?: React.ReactNode;
   stats: SegmentStats;
   activityType: "run" | "walk";
   onActivityTypeChange: (next: "run" | "walk") => void;
@@ -69,6 +71,7 @@ export default function RouteSegmentStatsPanel({
   range,
   totalKm,
   onRangeChange,
+  shareMenu,
   className,
 }: RouteSegmentStatsPanelProps) {
   const [moreOpen, setMoreOpen] = useState(false);
@@ -78,6 +81,7 @@ export default function RouteSegmentStatsPanel({
     <section className={cn("flex flex-col", className)} aria-label="Selected section stats">
       <div className="flex items-start justify-between gap-3">
         <h3 className="eyebrow text-sm">Selected section</h3>
+        {shareMenu && <span className="ml-auto">{shareMenu}</span>}
         <SegmentedControl
           aria-label="Pace model"
           value={activityType}

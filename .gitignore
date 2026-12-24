@@ -11,3 +11,4 @@ next-env.d.ts
 
 # Stale vitest cache from the original standalone copy
 /route-tool/
+.vercel
