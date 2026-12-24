@@ -39,4 +39,20 @@ describe("serializeGpx / parseGpxDocument", () => {
     expect(() => parseGpxDocument(`<gpx version="1.1"><wpt lat="1" lon="2"/></gpx>`)).toThrow(GpxParseError);
     expect(() => parseGpxDocument("not xml <")).toThrow(GpxParseError);
   });
+
+  it("writes and reads a waypoint's symbol", () => {
+    const f: GpxFile = { ...file, waypoints: [{ lat: 1, lon: 2, elevationM: 3, name: "Spring", desc: "Cold", sym: "Drinking Water" }] };
+    const xml = serializeGpx(f);
+    expect(xml).toContain("<sym>Drinking Water</sym>");
+    expect(parseGpxDocument(xml).waypoints).toEqual(f.waypoints);
+  });
+
+  it("writes waypoint children in GPX schema order: ele, time, name, desc, sym", () => {
+    const f: GpxFile = { ...file, waypoints: [{ lat: 1, lon: 2, elevationM: 3, name: "N", desc: "D", sym: "S" }] };
+    expect(serializeGpx(f)).toContain('<wpt lat="1" lon="2"><ele>3</ele><name>N</name><desc>D</desc><sym>S</sym></wpt>');
+  });
+
+  it("leaves <sym> out of a plain waypoint", () => {
+    expect(serializeGpx(file)).not.toContain("<sym>");
+  });
 });

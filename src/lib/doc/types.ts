@@ -6,6 +6,8 @@ export interface GpxWaypoint {
   elevationM: number | null;
   name: string;
   desc?: string;
+  // The GPX <sym> value: a symbol name that picks the icon (see lib/waypointTypes.ts).
+  sym?: string;
 }
 
 // One file in the workspace. Tracks and routes from a source GPX are flattened

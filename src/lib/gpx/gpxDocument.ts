@@ -43,12 +43,14 @@ export function parseGpxDocument(xmlText: string): GpxDocument {
     const p = readPoint(wpt);
     if (!p) continue;
     const desc = wpt.querySelector("desc")?.textContent?.trim();
+    const sym = wpt.querySelector("sym")?.textContent?.trim();
     waypoints.push({
       lat: p.lat,
       lon: p.lon,
       elevationM: p.elevationM,
       name: wpt.querySelector("name")?.textContent?.trim() ?? "",
       ...(desc ? { desc } : {}),
+      ...(sym ? { sym } : {}),
     });
   }
   return { segments, waypoints };

@@ -7,6 +7,9 @@ export const FILE_COLORS = ["#e03910", "#0ea5e9", "#f59e0b", "#10b981", "#d946ef
 
 const HISTORY_LIMIT = 100;
 
+// Waypoint fields edited by typing.
+const TEXT_FIELDS = ["name", "desc"];
+
 interface Snapshot {
   files: GpxFile[];
   activeId: string | null;
@@ -15,6 +18,10 @@ interface Snapshot {
 export interface WorkspaceState extends Snapshot {
   past: Snapshot[];
   future: Snapshot[];
+  // Set by an edit that a following edit of the same kind should join rather
+  // than stack on the undo history (typing in a waypoint's name field).
+  // Cleared by anything else that is recorded.
+  coalesceKey?: string;
 }
 
 export type WorkspaceAction =
@@ -124,15 +131,23 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         ),
         activeId,
       });
-    case "updateWaypoint":
-      return commit(state, {
+    case "updateWaypoint": {
+      const next = {
         files: files.map((f) =>
           f.id === action.id
             ? { ...f, waypoints: f.waypoints.map((w, i) => (i === action.index ? { ...w, ...action.patch } : w)) }
             : f,
         ),
         activeId,
-      });
+      };
+      // Typing into one field is one undo step, not one per keystroke. Moving
+      // a waypoint, or picking its type, is always a step of its own.
+      const keys = Object.keys(action.patch);
+      const key =
+        keys.length === 1 && TEXT_FIELDS.includes(keys[0]) ? `wpt:${action.id}:${action.index}:${keys[0]}` : undefined;
+      if (key && key === state.coalesceKey && state.past.length > 0) return { ...state, ...next };
+      return { ...commit(state, next), coalesceKey: key };
+    }
     case "removeWaypoint":
       return commit(state, {
         files: files.map((f) =>

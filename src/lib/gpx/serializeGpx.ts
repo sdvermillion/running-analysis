@@ -4,15 +4,16 @@ import type { GpxPoint } from "./parseGpx";
 const escapeXml = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-// Child order follows the GPX schema: name, desc, ele, time.
+// Child order follows the GPX 1.1 schema: ele, time, then (waypoints) name,
+// desc, sym. Strict readers reject them out of order.
 function pointXml(
   tag: string,
   p: { lat: number; lon: number; elevationM: number | null; time?: string },
-  head = "",
+  tail = "",
 ): string {
   const ele = p.elevationM === null ? "" : `<ele>${p.elevationM}</ele>`;
   const time = p.time ? `<time>${escapeXml(p.time)}</time>` : "";
-  return `<${tag} lat="${p.lat}" lon="${p.lon}">${head}${ele}${time}</${tag}>`;
+  return `<${tag} lat="${p.lat}" lon="${p.lon}">${ele}${time}${tail}</${tag}>`;
 }
 
 export function serializeGpx(file: GpxFile): string {
@@ -20,7 +21,7 @@ export function serializeGpx(file: GpxFile): string {
     pointXml(
       "wpt",
       w,
-      `${w.name ? `<name>${escapeXml(w.name)}</name>` : ""}${w.desc ? `<desc>${escapeXml(w.desc)}</desc>` : ""}`,
+      `${w.name ? `<name>${escapeXml(w.name)}</name>` : ""}${w.desc ? `<desc>${escapeXml(w.desc)}</desc>` : ""}${w.sym ? `<sym>${escapeXml(w.sym)}</sym>` : ""}`,
     ),
   );
   const seg = (pts: GpxPoint[]) =>

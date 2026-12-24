@@ -57,7 +57,8 @@ function isWaypoint(v: unknown): boolean {
     isNum(v.lon) &&
     isElevation(v.elevationM) &&
     typeof v.name === "string" &&
-    (v.desc === undefined || typeof v.desc === "string")
+    (v.desc === undefined || typeof v.desc === "string") &&
+    (v.sym === undefined || typeof v.sym === "string")
   );
 }
 

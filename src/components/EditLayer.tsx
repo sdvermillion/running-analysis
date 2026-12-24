@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { flushSync } from "react-dom";
 import type * as MapLibreGL from "maplibre-gl";
 import { MapMarker, MarkerContent, MarkerLabel, useMap } from "@/components/ui/map";
+import WaypointIcon from "@/components/WaypointIcon";
 import { appendLeg, initTrack, insertAnchor, nearestOnLine, removeAnchor, replaceAnchor } from "@/lib/doc/edit";
 import type { GpxFile } from "@/lib/doc/types";
 import { FILE_COLORS, type WorkspaceAction } from "@/lib/doc/workspace";
@@ -321,15 +322,17 @@ export default function EditLayer({
             <div
               data-edit-marker
               title="Drag to move · right-click to delete"
-              className={`size-3.5 rotate-45 border-2 border-marker-ring shadow-marker ${
-                selectedWaypoint === i ? "bg-primary" : "bg-waypoint"
+              className={`${ringed} flex size-6 items-center justify-center [&_svg]:size-3.5 ${
+                selectedWaypoint === i ? "bg-primary text-primary-foreground" : "bg-waypoint text-black"
               }`}
               onContextMenu={(e) => {
                 e.preventDefault();
                 dispatch({ type: "removeWaypoint", id: file.id, index: i });
                 onSelectWaypoint(null);
               }}
-            />
+            >
+              <WaypointIcon sym={w.sym} />
+            </div>
           </MarkerContent>
           {w.name && <MarkerLabel className="text-label-foreground [text-shadow:0_1px_2px_var(--label-shadow)]">{w.name}</MarkerLabel>}
         </MapMarker>
