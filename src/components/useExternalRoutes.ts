@@ -13,6 +13,7 @@ import {
 import { buildGradientProfile } from "@/lib/gpx/buildProfile";
 import { gpxErrorMessage, readGpxDocumentUrl, readGpxPointsUrl } from "@/lib/gpx/readGpxFile";
 import type { ImportedRoute } from "@/lib/importedRoute";
+import { SHARE_FILE_PREFIX, toWorkspaceIds, type ShareSnapshot } from "@/lib/share/snapshot";
 
 export interface ExternalRoutesState {
   // True while a link's files are being fetched.
@@ -31,18 +32,32 @@ export function useExternalRoutes(
   dispatch: React.Dispatch<WorkspaceAction>,
   setImportedRoutes: React.Dispatch<React.SetStateAction<ImportedRoute[]>>,
   restored: boolean,
+  // A route opened from a share link (/s/<id>), already fetched by the page.
+  share?: ShareSnapshot,
+  onShareOffset?: (km: number) => void,
 ): ExternalRoutesState {
   // Starts true when the address carries a request, so the empty state never
   // flashes before the fetch begins (the page renders a blank map until restored anyway).
   const [loading, setLoading] = useState(
     () =>
-      typeof window !== "undefined" &&
-      hasExternalRequest(parseExternalRouteParams(new URLSearchParams(window.location.search))),
+      share !== undefined ||
+      (typeof window !== "undefined" &&
+      hasExternalRequest(parseExternalRouteParams(new URLSearchParams(window.location.search)))),
   );
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!restored) return;
+    if (share) {
+      // Replaces an earlier share (same id prefix), leaving the viewer's own files and imports alone.
+      const { file, importedRoutes } = toWorkspaceIds(share);
+      onShareOffset?.(share.layerOffsetKm);
+      dispatch({ type: "loadExternal", files: [file], activeId: file.id, prefix: SHARE_FILE_PREFIX });
+      setImportedRoutes((current) => [...current.filter((r) => !r.id.startsWith(SHARE_FILE_PREFIX)), ...importedRoutes]);
+      // After the dispatches above have been queued, so no frame shows the old workspace.
+      queueMicrotask(() => setLoading(false));
+      return;
+    }
     const request = parseExternalRouteParams(new URLSearchParams(window.location.search));
     if (!hasExternalRequest(request)) return;
     window.history.replaceState(null, "", window.location.pathname);
@@ -100,7 +115,7 @@ export function useExternalRoutes(
     return () => {
       cancelled = true;
     };
-  }, [restored, dispatch, setImportedRoutes]);
+  }, [restored, dispatch, setImportedRoutes, share, onShareOffset]);
 
   return { loading, error, dismissError: () => setError(null) };
 }

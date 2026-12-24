@@ -5,6 +5,7 @@ import RouteToolMapLoader from "@/components/RouteToolMapLoader";
 import RouteElevationSelector, { type RouteChartHandle } from "@/components/RouteElevationSelector";
 import RouteSegmentStatsPanel from "@/components/RouteSegmentStatsPanel";
 import ImportedRouteComparisonPanel from "@/components/ImportedRouteComparisonPanel";
+import ShareMenu from "@/components/ShareMenu";
 import MobileStatsDrawer from "@/components/MobileStatsDrawer";
 import RouteChartToolbar, { type Range } from "@/components/RouteChartToolbar";
 import LockupPanel from "@/components/LockupPanel";
@@ -30,6 +31,7 @@ import { useExternalRoutes } from "@/components/useExternalRoutes";
 import { X } from "lucide-react";
 import { initialWorkspace, workspaceReducer, type WorkspaceAction } from "@/lib/doc/workspace";
 import { formatDistance, type Unit } from "@/lib/format";
+import type { ShareSnapshot } from "@/lib/share/snapshot";
 
 // maplibre-gl is browser-only; the blank new-route map loads like the main one.
 const DraftMapView = dynamic(() => import("@/components/DraftMapView"), {
@@ -51,14 +53,16 @@ const ZOOM_STEP = 1.6;
 // autosaved to IndexedDB in this browser, imports included. The
 // active file is the "reference route" the analysis tools work on, so there's
 // an empty state until a GPX is opened.
-export default function RouteTool() {
+export default function RouteTool({ share }: { share?: ShareSnapshot } = {}) {
   const [ws, dispatch] = useReducer(workspaceReducer, initialWorkspace);
   const [unit, setUnit] = useState<Unit>("km");
   // Imports are independent of the reference's geometry (each carries its own
   // profile), so they survive switching the active file.
   const [importedRoutes, setImportedRoutes] = useState<ImportedRoute[]>([]);
   const restored = useRestoreWorkspace(dispatch, setImportedRoutes);
-  const external = useExternalRoutes(dispatch, setImportedRoutes, restored);
+  // Where a share link's imports start on its route; read once by RouteWorkspace.
+  const [sharedOffsetKm, setSharedOffsetKm] = useState(0);
+  const external = useExternalRoutes(dispatch, setImportedRoutes, restored, share, setSharedOffsetKm);
   const saveNotice = (
     <>
       {useWorkspaceAutosave(ws, importedRoutes, restored)}
@@ -191,6 +195,7 @@ export default function RouteTool() {
         onUnitChange={setUnit}
         importedRoutes={importedRoutes}
         onImportedRoutesChange={setImportedRoutes}
+        initialLayerOffsetKm={sharedOffsetKm}
         edit={edit}
         palette={palette}
         view={view}
@@ -212,6 +217,7 @@ function RouteWorkspace({
   onUnitChange,
   importedRoutes,
   onImportedRoutesChange,
+  initialLayerOffsetKm,
   edit,
   palette,
   view,
@@ -227,6 +233,7 @@ function RouteWorkspace({
   onUnitChange: (next: Unit) => void;
   importedRoutes: ImportedRoute[];
   onImportedRoutesChange: React.Dispatch<React.SetStateAction<ImportedRoute[]>>;
+  initialLayerOffsetKm: number;
   edit: EditLayerProps;
   palette: ToolPaletteProps;
   view: MapViewSettings;
@@ -241,7 +248,7 @@ function RouteWorkspace({
   // Imports sit end-to-end as clips on one "layer" track (placeImportedRoutes),
   // starting at layerOffsetKm on the reference route's km axis; reordering is
   // just reordering the importedRoutes array.
-  const [layerOffsetKm, setLayerOffsetKm] = useState(0);
+  const [layerOffsetKm, setLayerOffsetKm] = useState(() => Math.min(initialLayerOffsetKm, totalKm));
   const [importedView, setImportedView] = useState<Range>({ startKm: 0, endKm: totalKm });
   // Editing changes the route's length, which invalidates the selection and
   // chart view in km: go back to the whole route (adjusting state during
@@ -282,9 +289,12 @@ function RouteWorkspace({
     onImportedRoutesChange((rs) => renameImportedRoute(rs, id, name));
 
   const hasImports = importedRoutes.length > 0;
-  const comparison = (
+  const activeFile = files.find((f) => f.id === activeId);
+  const comparison = activeFile && (
     <ImportedRouteComparisonPanel
       reference={route}
+      file={activeFile}
+      layerOffsetKm={layerOffsetKm}
       routes={importedRoutes}
       spans={importedSpans}
       unit={unit}
@@ -295,6 +305,18 @@ function RouteWorkspace({
   );
   const segmentStats = (
     <RouteSegmentStatsPanel
+      shareMenu={
+        activeFile && (
+          <ShareMenu
+            file={activeFile}
+            reference={route}
+            routes={importedRoutes}
+            spans={importedSpans}
+            unit={unit}
+            layerOffsetKm={layerOffsetKm}
+          />
+        )
+      }
       stats={stats}
       activityType={activityType}
       onActivityTypeChange={setActivityType}

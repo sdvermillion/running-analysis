@@ -62,7 +62,7 @@ function isWaypoint(v: unknown): boolean {
   );
 }
 
-function isFile(v: unknown): v is GpxFile {
+export function isFile(v: unknown): v is GpxFile {
   return (
     isObject(v) &&
     typeof v.id === "string" &&
@@ -94,7 +94,7 @@ function isImportedRoute(v: unknown): v is ImportedRoute {
 
 // Imports are optional extras: if they are missing or damaged they are dropped
 // on their own, without costing the user their files.
-function parseImportedRoutes(value: unknown): ImportedRoute[] {
+export function parseImportedRoutes(value: unknown): ImportedRoute[] {
   if (!Array.isArray(value) || !value.every(isImportedRoute)) return [];
   return new Set(value.map((r) => r.id)).size === value.length ? value : [];
 }

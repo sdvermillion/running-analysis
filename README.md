@@ -2,7 +2,7 @@
 
 A GPX route editor and analyser, in the spirit of [gpx.studio](https://gpx.studio/). Open one or more GPX files, manage them in the file panel (rename, recolor, reorder, duplicate, hide, export, delete, undo/redo), and use the active file as the **reference route**: drag across its elevation chart to select a section (distance, gain/loss, grade, and flat-equivalent effort via the Minetti cost-of-transport model), then import other GPX activities and see how far their effort would carry you along the reference route's terrain.
 
-Everything runs in the browser; GPX files are never uploaded.
+Everything runs in the browser; GPX files are never uploaded, with one opt-in exception: **Share > Copy link** uploads the active route (and, if you choose, your imported routes as distance and elevation only, with no coordinates) to a private Vercel Blob store behind an unguessable `/s/<id>` link. Timestamps are stripped. The link expires and the data is deleted after 90 days (Blob `ttlDays`); the browser that made the link can remove it earlier with "Stop sharing". Image and CSV exports stay local.
 
 ```
 npm install

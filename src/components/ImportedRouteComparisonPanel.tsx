@@ -4,7 +4,8 @@ import { useRef, useState } from "react";
 import { GripVertical, Info, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import ComparisonExportMenu from "@/components/ComparisonExportMenu";
+import ShareMenu from "@/components/ShareMenu";
+import type { GpxFile } from "@/lib/doc/types";
 import type { ReferenceRoute } from "@/lib/referenceRoute";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { CLIP_PALETTE } from "@/lib/clipPalette";
@@ -19,8 +20,11 @@ import {
 import { cn } from "@/lib/utils";
 
 export interface ImportedRouteComparisonPanelProps {
-  // The route the imports are compared against (named in what is saved).
+  // The route the imports are compared against (named in what is shared).
   reference: ReferenceRoute;
+  // Its file, which a share link carries, and where the imports start on it.
+  file: GpxFile;
+  layerOffsetKm: number;
   routes: ImportedRoute[];
   spans: ImportedRouteSpan[];
   unit: Unit;
@@ -108,6 +112,8 @@ export function ClipBadge({ index, className }: { index: number; className?: str
 // point once the comparison is available.
 export default function ImportedRouteComparisonPanel({
   reference,
+  file,
+  layerOffsetKm,
   routes,
   spans,
   unit,
@@ -158,7 +164,15 @@ export default function ImportedRouteComparisonPanel({
         <h3 className="eyebrow text-sm">
           Imported routes <span className="text-muted-foreground font-normal">({routes.length})</span>
         </h3>
-        <ComparisonExportMenu reference={reference} routes={routes} spans={spans} unit={unit} />
+        <ShareMenu
+          file={file}
+          reference={reference}
+          routes={routes}
+          spans={spans}
+          unit={unit}
+          layerOffsetKm={layerOffsetKm}
+          className="ml-auto"
+        />
         <Popover>
           <PopoverTrigger
             className="text-muted-foreground hover:text-foreground focus-visible:ring-ring -m-1 inline-flex rounded-full p-1 outline-none focus-visible:ring-2 max-sm:-m-3.5 max-sm:p-3.5"
