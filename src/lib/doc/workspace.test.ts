@@ -188,3 +188,14 @@ describe("waypoint edits", () => {
     expect(s.past.length).toBe(base.past.length + 2);
   });
 });
+
+describe("setSegments", () => {
+  it("replaces the geometry and anchors as one undo step", () => {
+    const start = run([{ type: "add", files: [{ ...file("a"), segments: [[{ lat: 0, lon: 0, elevationM: null }]] }] }]);
+    const seg = [[{ lat: 1, lon: 1, elevationM: null }, { lat: 2, lon: 2, elevationM: null }]];
+    const s = run([{ type: "setSegments", id: "a", segments: seg, anchors: [0, 1] }], start);
+    expect(s.files[0].segments).toBe(seg);
+    expect(s.files[0].anchors).toEqual([0, 1]);
+    expect(run([{ type: "undo" }], s).files).toEqual(start.files);
+  });
+});

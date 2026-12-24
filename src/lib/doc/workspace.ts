@@ -38,6 +38,9 @@ export type WorkspaceAction =
   | { type: "setVisible"; id: string; visible: boolean }
   | { type: "setActive"; id: string }
   | { type: "setGeometry"; id: string; points: GpxPoint[]; anchors: number[] }
+  // Replaces a file's geometry wholesale (point reduction): any number of
+  // segments, anchors only for a single line.
+  | { type: "setSegments"; id: string; segments: GpxPoint[][]; anchors?: number[] }
   // Trims the file to the stretch between two distances along it, dropping
   // the waypoints outside it. Ignored if nothing would be left.
   | { type: "crop"; id: string; startKm: number; endKm: number }
@@ -155,6 +158,13 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
       if (key && key === state.coalesceKey && state.past.length > 0) return { ...state, ...next };
       return { ...commit(state, next), coalesceKey: key };
     }
+    case "setSegments":
+      return commit(state, {
+        files: files.map((f) =>
+          f.id === action.id ? { ...f, segments: action.segments, anchors: action.anchors } : f,
+        ),
+        activeId,
+      });
     case "crop": {
       const file = files.find((f) => f.id === action.id);
       const cropped = file && cropFile(file, action.startKm, action.endKm);

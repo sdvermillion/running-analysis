@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ChevronDown, ChevronUp, Copy, Download, Eye, EyeOff, FolderOpen, Merge, Pencil, Redo2, Trash2, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import ReducePointsControl from "@/components/ReducePointsControl";
 import { useGpxFilesPicker } from "@/components/useGpxFilesPicker";
 import { FILE_COLORS, type WorkspaceAction } from "@/lib/doc/workspace";
 import { filePoints, type GpxFile } from "@/lib/doc/types";
@@ -214,6 +215,7 @@ export function FilesPanelBody({ files, activeId, canUndo, canRedo, dispatch, to
           <Button variant="ghost" size="icon-xs" aria-label="Merge files" title="Merge files" disabled={files.length < 2} onClick={() => setPicked([active.id])}>
             <Merge />
           </Button>
+          <ReducePointsControl file={active} unit={unit} dispatch={dispatch} />
           <Button variant="ghost" size="icon-xs" aria-label="Delete" onClick={() => dispatch({ type: "remove", id: active.id })}>
             <Trash2 />
           </Button>
