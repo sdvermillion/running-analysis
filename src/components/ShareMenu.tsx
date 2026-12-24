@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, FileSpreadsheet, ImageDown, Link2, Share2 } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, FileSpreadsheet, ImageDown, Link2, Share2 } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { buildComparison, comparisonCsv, comparisonFileName } from "@/lib/comparisonExport";
@@ -10,7 +10,8 @@ import type { GpxFile } from "@/lib/doc/types";
 import type { Unit } from "@/lib/format";
 import type { ImportedRoute, ImportedRouteSpan } from "@/lib/importedRoute";
 import type { ReferenceRoute } from "@/lib/referenceRoute";
-import { canStopSharing, createShare, stopSharing, type CreatedShare } from "@/lib/share/shareClient";
+import { createShare, listSharedLinks, shareUrl, stopSharing, type CreatedShare } from "@/lib/share/shareClient";
+import type { SharedLink } from "@/lib/share/sharedLinks";
 import { SHARE_TTL_DAYS, buildShareSnapshot } from "@/lib/share/snapshot";
 import { cn } from "@/lib/utils";
 
@@ -46,6 +47,10 @@ export default function ShareMenu({
   const [includeImports, setIncludeImports] = useState(true);
   const [created, setCreated] = useState<CreatedShare | null>(null);
   const [copied, setCopied] = useState(false);
+  // "links" lists what this browser has shared, so it can be copied or stopped later.
+  const [view, setView] = useState<"menu" | "links">("menu");
+  const [links, setLinks] = useState<SharedLink[]>(() => []);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const hasImports = routes.length > 0;
 
   const run = async (task: () => Promise<void>) => {
@@ -103,12 +108,22 @@ export default function ShareMenu({
       await copy(link.url);
     });
 
-  const stop = () =>
+  const stop = (id: string) =>
     run(async () => {
-      if (created) await stopSharing(created.id);
-      setCreated(null);
-      setCopied(false);
+      await stopSharing(id);
+      setLinks(listSharedLinks());
+      if (created?.id === id) {
+        setCreated(null);
+        setCopied(false);
+      }
     });
+
+  const showLinks = () => {
+    setError(null);
+    setCopiedId(null);
+    setLinks(listSharedLinks());
+    setView("links");
+  };
 
   return (
     <Popover
@@ -119,6 +134,8 @@ export default function ShareMenu({
           setError(null);
           setCreated(null);
           setCopied(false);
+          setView("menu");
+          setLinks(listSharedLinks());
         }
       }}
     >
@@ -130,7 +147,65 @@ export default function ShareMenu({
         Share
       </PopoverTrigger>
       <PopoverContent side="bottom" align="end" className="w-72 p-1.5">
-        {created ? (
+        {view === "links" ? (
+          <div className="flex flex-col gap-1 p-1.5">
+            <button
+              type="button"
+              className={cn(ITEM, "text-muted-foreground")}
+              onClick={() => {
+                setView("menu");
+                setError(null);
+              }}
+            >
+              <ArrowLeft className="size-4 shrink-0" />
+              Back
+            </button>
+            {links.length === 0 ? (
+              <p className="text-muted-foreground px-2.5 py-2 text-sm">No links from this browser.</p>
+            ) : (
+              <ul aria-label="Links you have shared" className="flex flex-col">
+                {links.map((l) => (
+                  <li key={l.id} className="border-border flex flex-col gap-1.5 border-t px-2.5 py-2.5">
+                    <span className="truncate text-sm font-semibold" title={l.name}>
+                      {l.name}
+                    </span>
+                    <span className="text-muted-foreground text-xs">
+                      Shared {dateFormat.format(new Date(l.createdAt))} · expires {dateFormat.format(new Date(l.expiresAt))}
+                    </span>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        className={cn(buttonVariants({ variant: "outline", size: "sm" }), "flex-1")}
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(shareUrl(l.id));
+                            setCopiedId(l.id);
+                          } catch {
+                            setCopiedId(null);
+                          }
+                        }}
+                      >
+                        {copiedId === l.id ? "Copied" : "Copy link"}
+                      </button>
+                      <button
+                        type="button"
+                        className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "text-destructive flex-1")}
+                        disabled={busy}
+                        onClick={() => stop(l.id)}
+                        aria-label={`Stop sharing ${l.name}`}
+                      >
+                        Stop sharing
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="text-muted-foreground px-2.5 pt-1 text-xs">
+              Only links made in this browser are listed. Clearing its site data removes them from here, and they stay open until they expire.
+            </p>
+          </div>
+        ) : created ? (
           <div className="flex flex-col gap-2 p-1.5">
             <p className="flex items-center gap-1.5 text-sm font-medium">
               <Check className="size-4 shrink-0" />
@@ -151,12 +226,12 @@ export default function ShareMenu({
               >
                 Copy again
               </button>
-              {canStopSharing(created.id) && (
+              {links.some((l) => l.id === created.id) && (
                 <button
                   type="button"
                   className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "text-destructive flex-1")}
                   disabled={busy}
-                  onClick={stop}
+                  onClick={() => stop(created.id)}
                 >
                   Stop sharing
                 </button>
@@ -191,6 +266,12 @@ export default function ShareMenu({
               {hasImports && includeImports ? ". Imported routes are shared as distance and elevation only" : ""}. Nothing else
               in your workspace is shared.
             </p>
+            {links.length > 0 && (
+              <button type="button" className={ITEM} onClick={showLinks}>
+                <span className="flex-1">Links you&apos;ve shared ({links.length})</span>
+                <ChevronRight className="text-muted-foreground size-4 shrink-0" />
+              </button>
+            )}
             {hasImports && (
               <>
                 <div className="bg-border my-1 h-px" role="separator" />
