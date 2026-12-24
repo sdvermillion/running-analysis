@@ -4,6 +4,8 @@ import { useRef, useState } from "react";
 import { GripVertical, Info, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import ComparisonExportMenu from "@/components/ComparisonExportMenu";
+import type { ReferenceRoute } from "@/lib/referenceRoute";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { CLIP_PALETTE } from "@/lib/clipPalette";
 import { formatDistance, type Unit } from "@/lib/format";
@@ -17,6 +19,8 @@ import {
 import { cn } from "@/lib/utils";
 
 export interface ImportedRouteComparisonPanelProps {
+  // The route the imports are compared against (named in what is saved).
+  reference: ReferenceRoute;
   routes: ImportedRoute[];
   spans: ImportedRouteSpan[];
   unit: Unit;
@@ -103,6 +107,7 @@ export function ClipBadge({ index, className }: { index: number; className?: str
 // see RouteTool.tsx — since the reference-segment stats it shows aren't the
 // point once the comparison is available.
 export default function ImportedRouteComparisonPanel({
+  reference,
   routes,
   spans,
   unit,
@@ -149,10 +154,11 @@ export default function ImportedRouteComparisonPanel({
 
   return (
     <section className={cn("flex flex-col pb-3", className)} aria-label="Imported route comparison">
-      <div className="mb-2 flex items-center justify-between gap-3">
+      <div className="mb-2 flex items-center gap-3">
         <h3 className="eyebrow text-sm">
           Imported routes <span className="text-muted-foreground font-normal">({routes.length})</span>
         </h3>
+        <ComparisonExportMenu reference={reference} routes={routes} spans={spans} unit={unit} />
         <Popover>
           <PopoverTrigger
             className="text-muted-foreground hover:text-foreground focus-visible:ring-ring -m-1 inline-flex rounded-full p-1 outline-none focus-visible:ring-2 max-sm:-m-3.5 max-sm:p-3.5"

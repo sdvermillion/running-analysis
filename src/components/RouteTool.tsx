@@ -284,6 +284,7 @@ function RouteWorkspace({
   const hasImports = importedRoutes.length > 0;
   const comparison = (
     <ImportedRouteComparisonPanel
+      reference={route}
       routes={importedRoutes}
       spans={importedSpans}
       unit={unit}

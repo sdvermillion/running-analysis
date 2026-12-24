@@ -1,4 +1,5 @@
 import type { GpxFile } from "@/lib/doc/types";
+import { downloadBlob } from "@/lib/download";
 import type { GpxPoint } from "./parseGpx";
 
 const escapeXml = (s: string) =>
@@ -42,10 +43,5 @@ export function serializeGpx(file: GpxFile): string {
 // Triggers a browser download of the file as <name>.gpx.
 export function downloadGpx(file: GpxFile) {
   const blob = new Blob([serializeGpx(file)], { type: "application/gpx+xml" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `${file.name.replace(/[\\/:*?"<>|]+/g, "_") || "route"}.gpx`;
-  a.click();
-  URL.revokeObjectURL(url);
+  downloadBlob(blob, `${file.name.replace(/[\\/:*?"<>|]+/g, "_") || "route"}.gpx`);
 }
