@@ -1,3 +1,4 @@
+import { addSharedLink, readSharedLinks, removeSharedLink, type SharedLink } from "./sharedLinks";
 import { MAX_SHARE_COMPRESSED_BYTES, type ShareSnapshot } from "./snapshot";
 
 export interface CreatedShare {
@@ -13,27 +14,16 @@ async function gzip(text: string): Promise<Blob> {
   return new Response(stream).blob();
 }
 
-// The delete token is only ever kept in this browser, so "Stop sharing" is
-// available to whoever made the link and nobody else.
-function readTokens(): Record<string, string> {
+// Links made from this browser, which are the only ones it can stop.
+export function listSharedLinks(): SharedLink[] {
   try {
-    return JSON.parse(localStorage.getItem(TOKENS_KEY) ?? "{}") as Record<string, string>;
+    return readSharedLinks(localStorage);
   } catch {
-    return {};
+    return [];
   }
 }
 
-function rememberToken(id: string, token: string) {
-  try {
-    localStorage.setItem(TOKENS_KEY, JSON.stringify({ ...readTokens(), [id]: token }));
-  } catch {
-    // Storage blocked: the link still works, it just can't be revoked from here.
-  }
-}
-
-export function canStopSharing(id: string): boolean {
-  return id in readTokens();
-}
+export const shareUrl = (id: string) => `${window.location.origin}/s/${id}`;
 
 export async function createShare(snapshot: ShareSnapshot): Promise<CreatedShare> {
   const body = await gzip(JSON.stringify(snapshot));
@@ -51,20 +41,26 @@ export async function createShare(snapshot: ShareSnapshot): Promise<CreatedShare
     throw new Error(typeof message === "string" ? message : "Couldn't create the link. Try again in a moment.");
   }
   const { id, expiresAt, deleteToken } = (await res.json()) as CreatedShare & { deleteToken: string };
-  rememberToken(id, deleteToken);
-  return { id, expiresAt, url: `${window.location.origin}/s/${id}` };
+  try {
+    addSharedLink(localStorage, {
+      id,
+      name: snapshot.reference.name,
+      createdAt: snapshot.createdAt,
+      expiresAt,
+      token: deleteToken,
+    });
+  } catch {
+    // Storage blocked: the link works, it just can't be listed or stopped later.
+  }
+  return { id, expiresAt, url: shareUrl(id) };
 }
 
+// Deletes a link made from this browser. A link the server no longer has
+// counts as stopped.
 export async function stopSharing(id: string): Promise<void> {
-  const token = readTokens()[id];
-  if (!token) throw new Error("This link can only be removed from the browser that made it.");
-  const res = await fetch(`/api/share/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+  const link = listSharedLinks().find((l) => l.id === id);
+  if (!link) throw new Error("This link can only be removed from the browser that made it.");
+  const res = await fetch(`/api/share/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${link.token}` } });
   if (!res.ok && res.status !== 404) throw new Error("Couldn't remove that link. Try again.");
-  const rest = readTokens();
-  delete rest[id];
-  try {
-    localStorage.setItem(TOKENS_KEY, JSON.stringify(rest));
-  } catch {
-    // Nothing to do.
-  }
+  removeSharedLink(localStorage, id);
 }
