@@ -18,6 +18,21 @@ const RULE = "#dcd8d1";
 const BRAND = "#c5330c";
 const GROUND = "#ffffff";
 const SITE = "adventurizer.co";
+const LOGO_URL = "/img/adventurizer_logo.svg";
+const LOGO_HEIGHT = 46;
+
+// The Adventurizer logo, or null if it can't be loaded (the card then falls
+// back to the name in text rather than failing to save).
+async function loadLogo(): Promise<HTMLImageElement | null> {
+  try {
+    const img = new Image();
+    img.src = LOGO_URL;
+    await img.decode();
+    return img.naturalWidth > 0 ? img : null;
+  } catch {
+    return null;
+  }
+}
 
 // The app's font stacks as the page resolved them (next/font gives its fonts
 // generated family names, held in these CSS variables).
@@ -50,6 +65,7 @@ export async function renderComparisonPng(
   unit: Unit,
 ): Promise<Blob> {
   const fonts = fontStacks();
+  const logo = await loadLogo();
   // Make sure the faces are loaded before measuring or drawing with them.
   await Promise.all([
     document.fonts.load(`700 40px ${fonts.display}`),
@@ -99,7 +115,15 @@ export async function renderComparisonPng(
   const routeW = ctx.measureText("ROUTE").width + 2 * 5;
   text("LAB", PAD + routeW, headY + 28, `700 34px ${fonts.display}`, BRAND, { spacing: 2 });
   const labW = ctx.measureText("LAB").width + 2 * 3;
-  text("BY ADVENTURIZER", PAD + routeW + labW + 14, headY + 28, `600 15px ${fonts.display}`, MUTED, { spacing: 2.5 });
+  const byX = PAD + routeW + labW + 16;
+  if (logo) {
+    text("BY", byX, headY + 28, `600 15px ${fonts.display}`, MUTED, { spacing: 2.5 });
+    const byW = ctx.measureText("BY").width + 2.5 * 2;
+    const h = LOGO_HEIGHT;
+    ctx.drawImage(logo, byX + byW + 12, headY + 28 - h * 0.78, (logo.naturalWidth / logo.naturalHeight) * h, h);
+  } else {
+    text("BY ADVENTURIZER", byX, headY + 28, `600 15px ${fonts.display}`, MUTED, { spacing: 2.5 });
+  }
   text("EFFORT COMPARISON", W - PAD, headY + 28, `600 15px ${fonts.display}`, MUTED, { align: "right", spacing: 2.5 });
 
   // Title.
