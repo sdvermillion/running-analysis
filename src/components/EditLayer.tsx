@@ -6,13 +6,14 @@ import type * as MapLibreGL from "maplibre-gl";
 import { MapMarker, MarkerContent, MarkerLabel, useMap } from "@/components/ui/map";
 import WaypointIcon from "@/components/WaypointIcon";
 import { appendLeg, initTrack, insertAnchor, nearestOnLine, removeAnchor, replaceAnchor } from "@/lib/doc/edit";
+import { locateOnFile, splitFile } from "@/lib/doc/slice";
 import type { GpxFile } from "@/lib/doc/types";
 import { FILE_COLORS, type WorkspaceAction } from "@/lib/doc/workspace";
 import type { GpxPoint } from "@/lib/gpx/parseGpx";
 import { brouterProvider } from "@/lib/routing/brouter";
 import { fallbackMessage, routeLeg, type LatLon, type RoutingFailure, type RoutingProfile } from "@/lib/routing/routing";
 
-export type Tool = "select" | "draw" | "new" | "waypoint";
+export type Tool = "select" | "draw" | "new" | "waypoint" | "split";
 
 export interface EditLayerProps {
   // The active file (null in the new-route view, before one exists).
@@ -211,6 +212,7 @@ export default function EditLayer({
       if ((e.originalEvent.target as HTMLElement | null)?.closest("[data-edit-marker]")) return;
       const at = { lat: e.lngLat.lat, lon: e.lngLat.lng };
       const { file: f, tool: t } = latest.current;
+      const metersPerPx = (156543.03 * Math.cos((at.lat * Math.PI) / 180)) / 2 ** map.getZoom();
       if (t === "draw") {
         if (f && f.segments.length === 1) appendAnchor(at);
       } else if (t === "new") {
@@ -229,11 +231,25 @@ export default function EditLayer({
           waypoint: { ...at, elevationM: null, name: `Waypoint ${f.waypoints.length + 1}` },
         });
         onSelectWaypoint(f.waypoints.length);
+      } else if (t === "split") {
+        if (!f) return;
+        const hit = locateOnFile(f, at.lat, at.lon);
+        if (!hit || hit.distanceM > LINE_HIT_PX * metersPerPx) {
+          onStatus("Click on the route line to split it there.");
+          return;
+        }
+        const ids: [string, string] = [crypto.randomUUID(), crypto.randomUUID()];
+        if (!splitFile(f, hit.km, ids)) {
+          onStatus("Pick a point away from either end of the route.");
+          return;
+        }
+        dispatch({ type: "split", id: f.id, atKm: hit.km, ids });
+        onToolChange("select");
+        onStatus(null);
       } else if (f && f.segments.length === 1) {
         // Select: a click on the line adds an anchor there.
         const tr = initTrack(f.segments[0], f.anchors);
         const hit = nearestOnLine(tr.points, at.lat, at.lon);
-        const metersPerPx = (156543.03 * Math.cos((at.lat * Math.PI) / 180)) / 2 ** map.getZoom();
         if (hit && hit.distanceM <= LINE_HIT_PX * metersPerPx) {
           const next = insertAnchor(tr, hit.index, hit.point);
           dispatch({ type: "setGeometry", id: f.id, points: next.points, anchors: next.anchors });
@@ -246,7 +262,7 @@ export default function EditLayer({
     return () => {
       map.off("click", onClick);
     };
-  }, [map, appendAnchor, createRoute, updateDraft, dispatch, onSelectWaypoint]);
+  }, [map, appendAnchor, createRoute, updateDraft, dispatch, onSelectWaypoint, onToolChange, onStatus]);
 
   // Crosshair while placing things, and no double-click zoom in between clicks.
   useEffect(() => {

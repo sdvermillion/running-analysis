@@ -1,6 +1,6 @@
 "use client";
 
-import { MapPin, MousePointer2, PenLine, Plus, Redo2, Route, Trash2, Undo2, X } from "lucide-react";
+import { MapPin, MousePointer2, PenLine, Plus, Redo2, Route, Scissors, Trash2, Undo2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import type { Tool } from "@/components/EditLayer";
@@ -31,6 +31,7 @@ const HINTS: Record<Tool, string> = {
   draw: "Click the map to extend the route. Esc to stop.",
   new: "Click the map to place the start, then click again for the next point.",
   waypoint: "Click the map to drop a waypoint.",
+  split: "Click the route where you want to cut it in two. Esc to cancel.",
 };
 
 const STRIP_BUTTON =
@@ -68,6 +69,7 @@ export default function ToolPalette({
     },
     { value: "new", label: "New route", key: "N", icon: <Plus /> },
     { value: "waypoint", label: "Waypoint", key: "W", icon: <MapPin />, disabled: !file },
+    { value: "split", label: "Split route", key: "C", icon: <Scissors />, disabled: !file },
   ];
 
   const floatingCard =

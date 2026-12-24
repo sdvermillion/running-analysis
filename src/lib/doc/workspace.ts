@@ -1,5 +1,6 @@
 import type { GpxPoint } from "@/lib/gpx/parseGpx";
 import { mergeFiles } from "./merge";
+import { cropFile, splitFile } from "./slice";
 import type { GpxFile, GpxWaypoint } from "./types";
 
 // Per-file line colors on the map, cycled by add order.
@@ -37,6 +38,12 @@ export type WorkspaceAction =
   | { type: "setVisible"; id: string; visible: boolean }
   | { type: "setActive"; id: string }
   | { type: "setGeometry"; id: string; points: GpxPoint[]; anchors: number[] }
+  // Trims the file to the stretch between two distances along it, dropping
+  // the waypoints outside it. Ignored if nothing would be left.
+  | { type: "crop"; id: string; startKm: number; endKm: number }
+  // Replaces the file with two files cut at a distance along it (ids for the
+  // two new files), the first becoming active.
+  | { type: "split"; id: string; atKm: number; ids: [string, string] }
   | { type: "addWaypoint"; id: string; waypoint: GpxWaypoint }
   | { type: "updateWaypoint"; id: string; index: number; patch: Partial<GpxWaypoint> }
   | { type: "removeWaypoint"; id: string; index: number }
@@ -147,6 +154,21 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         keys.length === 1 && TEXT_FIELDS.includes(keys[0]) ? `wpt:${action.id}:${action.index}:${keys[0]}` : undefined;
       if (key && key === state.coalesceKey && state.past.length > 0) return { ...state, ...next };
       return { ...commit(state, next), coalesceKey: key };
+    }
+    case "crop": {
+      const file = files.find((f) => f.id === action.id);
+      const cropped = file && cropFile(file, action.startKm, action.endKm);
+      if (!cropped) return state;
+      return commit(state, { files: files.map((f) => (f === file ? cropped : f)), activeId });
+    }
+    case "split": {
+      const idx = files.findIndex((f) => f.id === action.id);
+      const pieces = idx === -1 ? null : splitFile(files[idx], action.atKm, action.ids);
+      if (!pieces) return state;
+      return commit(state, {
+        files: [...files.slice(0, idx), ...pieces, ...files.slice(idx + 1)],
+        activeId: pieces[0].id,
+      });
     }
     case "removeWaypoint":
       return commit(state, {
