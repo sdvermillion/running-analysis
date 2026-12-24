@@ -6,6 +6,7 @@ export const TOOL_KEYS: Record<string, Tool> = {
   e: "draw",
   n: "new",
   w: "waypoint",
+  c: "split",
 };
 
 export const SHORTCUTS: { keys: string; action: string }[] = [
@@ -13,6 +14,7 @@ export const SHORTCUTS: { keys: string; action: string }[] = [
   { keys: "E", action: "Extend the active route" },
   { keys: "N", action: "Start a new route" },
   { keys: "W", action: "Waypoint tool" },
+  { keys: "C", action: "Split tool (cut the route where you click)" },
   { keys: "Esc", action: "Back to Select" },
   { keys: "Ctrl/Cmd + Z", action: "Undo" },
   { keys: "Ctrl/Cmd + Shift + Z", action: "Redo" },

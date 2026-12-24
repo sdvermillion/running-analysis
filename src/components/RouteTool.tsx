@@ -284,6 +284,7 @@ function RouteWorkspace({
   const hasImports = importedRoutes.length > 0;
   const comparison = (
     <ImportedRouteComparisonPanel
+      reference={route}
       routes={importedRoutes}
       spans={importedSpans}
       unit={unit}
@@ -392,6 +393,10 @@ function RouteWorkspace({
               onZoomIn={() => chartRef.current?.zoomBy(1 / ZOOM_STEP)}
               onZoomOut={() => chartRef.current?.zoomBy(ZOOM_STEP)}
               onFitSelection={() => frame(range)}
+              range={range}
+              totalKm={totalKm}
+              onCrop={() => dispatch({ type: "crop", id: activeId, startKm: range.startKm, endKm: range.endKm })}
+              onSplit={(atKm) => dispatch({ type: "split", id: activeId, atKm, ids: [crypto.randomUUID(), crypto.randomUUID()] })}
               onReset={() => {
                 setRange({ startKm: 0, endKm: totalKm });
                 chartRef.current?.reset();

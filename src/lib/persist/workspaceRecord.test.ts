@@ -90,6 +90,13 @@ describe("parseWorkspaceRecord", () => {
     expect(parseWorkspaceRecord(bad({ waypoints: null }))).toBeNull();
   });
 
+  it("keeps a waypoint's symbol and rejects one that is not text", () => {
+    const withSym = { ...file("a"), waypoints: [{ lat: 1, lon: 2, elevationM: null, name: "Spring", sym: "Drinking Water" }] };
+    expect(parseWorkspaceRecord(saved([withSym], "a"))?.files[0].waypoints[0].sym).toBe("Drinking Water");
+    const bad = { ...file("a"), waypoints: [{ lat: 1, lon: 2, elevationM: null, name: "x", sym: 4 }] } as unknown as GpxFile;
+    expect(parseWorkspaceRecord(saved([bad], "a"))).toBeNull();
+  });
+
   const route = (id: string) => ({
     id,
     name: "Morning run",

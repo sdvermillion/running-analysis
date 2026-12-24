@@ -136,3 +136,66 @@ describe("loadExternal", () => {
     expect(s.past).toEqual([]);
   });
 });
+
+describe("waypoint edits", () => {
+  const base = run([
+    { type: "add", files: [file("a")] },
+    { type: "addWaypoint", id: "a", waypoint: { lat: 0, lon: 0, elevationM: null, name: "W1" } },
+  ]);
+  const typed = (text: string[], field: "name" | "desc" = "name") =>
+    run(text.map((v) => ({ type: "updateWaypoint", id: "a", index: 0, patch: { [field]: v } }) as WorkspaceAction), base);
+
+  it("treats typing in one field as a single undo step", () => {
+    const s = typed(["C", "Ca", "Cam", "Camp"]);
+    expect(s.files[0].waypoints[0].name).toBe("Camp");
+    expect(s.past.length).toBe(base.past.length + 1);
+    expect(run([{ type: "undo" }], s).files[0].waypoints[0].name).toBe("W1");
+  });
+
+  it("starts a new step when the field changes", () => {
+    const s = run([{ type: "updateWaypoint", id: "a", index: 0, patch: { desc: "x" } }], typed(["Camp"]));
+    expect(s.past.length).toBe(base.past.length + 2);
+  });
+
+  it("starts a new step after another edit, even to the same field", () => {
+    const s = run(
+      [
+        { type: "updateWaypoint", id: "a", index: 0, patch: { name: "A" } },
+        { type: "setColor", id: "a", color: "#fff" },
+        { type: "updateWaypoint", id: "a", index: 0, patch: { name: "AB" } },
+      ],
+      base,
+    );
+    expect(s.past.length).toBe(base.past.length + 3);
+  });
+
+  it("keeps picking a type, and moving, as steps of their own", () => {
+    const s = run(
+      [
+        { type: "updateWaypoint", id: "a", index: 0, patch: { sym: "Summit" } },
+        { type: "updateWaypoint", id: "a", index: 0, patch: { sym: "Drinking Water" } },
+        { type: "updateWaypoint", id: "a", index: 0, patch: { lat: 1, lon: 1 } },
+        { type: "updateWaypoint", id: "a", index: 0, patch: { lat: 2, lon: 2 } },
+      ],
+      base,
+    );
+    expect(s.past.length).toBe(base.past.length + 4);
+    expect(s.files[0].waypoints[0]).toMatchObject({ sym: "Drinking Water", lat: 2 });
+  });
+
+  it("does not carry a coalescing edit across undo and redo", () => {
+    const s = run([{ type: "undo" }, { type: "redo" }, { type: "updateWaypoint", id: "a", index: 0, patch: { name: "Z" } }], typed(["Y"]));
+    expect(s.past.length).toBe(base.past.length + 2);
+  });
+});
+
+describe("setSegments", () => {
+  it("replaces the geometry and anchors as one undo step", () => {
+    const start = run([{ type: "add", files: [{ ...file("a"), segments: [[{ lat: 0, lon: 0, elevationM: null }]] }] }]);
+    const seg = [[{ lat: 1, lon: 1, elevationM: null }, { lat: 2, lon: 2, elevationM: null }]];
+    const s = run([{ type: "setSegments", id: "a", segments: seg, anchors: [0, 1] }], start);
+    expect(s.files[0].segments).toBe(seg);
+    expect(s.files[0].anchors).toEqual([0, 1]);
+    expect(run([{ type: "undo" }], s).files).toEqual(start.files);
+  });
+});

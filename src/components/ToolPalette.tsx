@@ -1,12 +1,13 @@
 "use client";
 
-import { MapPin, MousePointer2, PenLine, Plus, Redo2, Route, Trash2, Undo2, X } from "lucide-react";
+import { MapPin, MousePointer2, PenLine, Plus, Redo2, Route, Scissors, Trash2, Undo2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Input, Select } from "@/components/ui/input";
 import type { Tool } from "@/components/EditLayer";
 import type { GpxFile } from "@/lib/doc/types";
 import type { WorkspaceAction } from "@/lib/doc/workspace";
 import { ROUTING_PROFILES, type RoutingProfile } from "@/lib/routing/routing";
+import { WAYPOINT_TYPES, waypointType } from "@/lib/waypointTypes";
 import { cn } from "@/lib/utils";
 
 export interface ToolPaletteProps {
@@ -30,6 +31,7 @@ const HINTS: Record<Tool, string> = {
   draw: "Click the map to extend the route. Esc to stop.",
   new: "Click the map to place the start, then click again for the next point.",
   waypoint: "Click the map to drop a waypoint.",
+  split: "Click the route where you want to cut it in two. Esc to cancel.",
 };
 
 const STRIP_BUTTON =
@@ -67,6 +69,7 @@ export default function ToolPalette({
     },
     { value: "new", label: "New route", key: "N", icon: <Plus /> },
     { value: "waypoint", label: "Waypoint", key: "W", icon: <MapPin />, disabled: !file },
+    { value: "split", label: "Split route", key: "C", icon: <Scissors />, disabled: !file },
   ];
 
   const floatingCard =
@@ -139,16 +142,51 @@ export default function ToolPalette({
       </div>
 
       {waypoint && file && selectedWaypoint !== null ? (
-        <div className={cn(floatingCard, "flex items-center gap-1")}>
-          <Input
-            aria-label="Waypoint name"
-            placeholder="Name"
-            value={waypoint.name}
+        <div role="group" aria-label="Edit waypoint" className={cn(floatingCard, "flex flex-col gap-1.5")}>
+          <div className="flex items-center gap-1">
+            <Input
+              aria-label="Waypoint name"
+              placeholder="Name"
+              value={waypoint.name}
+              onChange={(e) =>
+                dispatch({ type: "updateWaypoint", id: file.id, index: selectedWaypoint, patch: { name: e.target.value } })
+              }
+              className="h-8 min-w-0 flex-1 text-base sm:text-sm"
+            />
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Delete waypoint"
+              onClick={() => {
+                dispatch({ type: "removeWaypoint", id: file.id, index: selectedWaypoint });
+                onSelectWaypoint(null);
+              }}
+            >
+              <Trash2 />
+            </Button>
+          </div>
+          <Select
+            aria-label="Waypoint type"
+            value={waypointType(waypoint)?.sym ?? waypoint.sym ?? ""}
             onChange={(e) =>
-              dispatch({ type: "updateWaypoint", id: file.id, index: selectedWaypoint, patch: { name: e.target.value } })
+              dispatch({
+                type: "updateWaypoint",
+                id: file.id,
+                index: selectedWaypoint,
+                patch: { sym: e.target.value || undefined },
+              })
             }
-            className="h-8 min-w-0 flex-1 text-base sm:text-sm"
-          />
+            className="h-8 text-base sm:text-sm"
+          >
+            <option value="">Waypoint</option>
+            {WAYPOINT_TYPES.map((t) => (
+              <option key={t.id} value={t.sym}>
+                {t.label}
+              </option>
+            ))}
+            {/* A symbol from an imported file that isn't one of ours: keep it. */}
+            {waypoint.sym && !waypointType(waypoint) && <option value={waypoint.sym}>{waypoint.sym}</option>}
+          </Select>
           <Input
             aria-label="Waypoint description"
             placeholder="Description"
@@ -156,19 +194,8 @@ export default function ToolPalette({
             onChange={(e) =>
               dispatch({ type: "updateWaypoint", id: file.id, index: selectedWaypoint, patch: { desc: e.target.value } })
             }
-            className="hidden h-8 min-w-0 flex-1 text-base sm:block sm:text-sm"
+            className="h-8 min-w-0 text-base sm:text-sm"
           />
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Delete waypoint"
-            onClick={() => {
-              dispatch({ type: "removeWaypoint", id: file.id, index: selectedWaypoint });
-              onSelectWaypoint(null);
-            }}
-          >
-            <Trash2 />
-          </Button>
         </div>
       ) : (
         <p
