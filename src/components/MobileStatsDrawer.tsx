@@ -38,10 +38,9 @@ export default function MobileStatsDrawer({
   label: string;
   children: React.ReactNode;
 }) {
-  // A vertical swipe anywhere on the sheet opens/closes it. While open, a
-  // downward swipe only closes it when the content is already scrolled to the
-  // top, so scrolling the stats still works.
-  const swipe = useRef<{ y: number; atTop: boolean } | null>(null);
+  // The one control for the whole bottom stack: a vertical swipe on the
+  // handle, summary bar or sheet steps it open/closed (see RouteTool).
+  const swipe = useRef<{ y: number; canStep: boolean } | null>(null);
   const SWIPE_PX = 36;
 
   return (
@@ -62,16 +61,20 @@ export default function MobileStatsDrawer({
         )}
         onTouchStart={(e) => {
           const scroller = e.currentTarget.querySelector<HTMLElement>("[data-drawer-scroll]");
-          swipe.current = { y: e.touches[0].clientY, atTop: !scroller || scroller.scrollTop <= 0 };
+          // A swipe that starts on the handle or summary bar always moves the
+          // stack; one that starts in the stats content only does so when that
+          // content is scrolled to the top (otherwise it's just scrolling).
+          const inContent = !!scroller && scroller.contains(e.target as Node);
+          swipe.current = { y: e.touches[0].clientY, canStep: !inContent || !open || scroller!.scrollTop <= 0 };
         }}
         onTouchEnd={(e) => {
           const start = swipe.current;
           swipe.current = null;
           if (!start) return;
           const dy = e.changedTouches[0].clientY - start.y;
-          // While open, a downward swipe on scrolled content just scrolls it.
-          if (dy > SWIPE_PX && (!open || start.atTop)) onStep(-1);
-          else if (dy < -SWIPE_PX && !open) onStep(1);
+          if (!start.canStep) return;
+          if (dy > SWIPE_PX) onStep(-1);
+          else if (dy < -SWIPE_PX) onStep(1);
         }}
         onTouchCancel={() => (swipe.current = null)}
       >
