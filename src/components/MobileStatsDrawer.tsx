@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { ChevronUp } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -22,16 +22,22 @@ const COLLAPSED_HEIGHT_CLASS = "max-h-[4.75rem]";
 const OPEN_HEIGHT_CLASS = "max-h-[70%]";
 
 export default function MobileStatsDrawer({
+  open,
+  onToggle,
+  onStep,
   peek,
   label,
   children,
 }: {
+  open: boolean;
+  onToggle: () => void;
+  // One swipe step up (+1) or down (-1) through the whole bottom stack.
+  onStep: (d: 1 | -1) => void;
   // One-line summary shown on the collapsed handle, e.g. "12.4 km · feels like 14.1 km flat".
   peek: React.ReactNode;
   label: string;
   children: React.ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
   // A vertical swipe anywhere on the sheet opens/closes it. While open, a
   // downward swipe only closes it when the content is already scrolled to the
   // top, so scrolling the stats still works.
@@ -39,13 +45,13 @@ export default function MobileStatsDrawer({
   const SWIPE_PX = 36;
 
   return (
-    <div className="pointer-events-none absolute inset-0 z-20 sm:hidden">
+    <div className="pointer-events-none absolute inset-x-0 top-0 bottom-[var(--strip-h,0px)] z-20 sm:hidden">
       {open && (
         <button
           type="button"
           tabIndex={-1}
           aria-hidden
-          onClick={() => setOpen(false)}
+          onClick={onToggle}
           className="pointer-events-auto absolute inset-0"
         />
       )}
@@ -63,8 +69,9 @@ export default function MobileStatsDrawer({
           swipe.current = null;
           if (!start) return;
           const dy = e.changedTouches[0].clientY - start.y;
-          if (dy > SWIPE_PX && open && start.atTop) setOpen(false);
-          else if (dy < -SWIPE_PX && !open) setOpen(true);
+          // While open, a downward swipe on scrolled content just scrolls it.
+          if (dy > SWIPE_PX && (!open || start.atTop)) onStep(-1);
+          else if (dy < -SWIPE_PX && !open) onStep(1);
         }}
         onTouchCancel={() => (swipe.current = null)}
       >
@@ -80,7 +87,7 @@ export default function MobileStatsDrawer({
         </div>
         <button
           type="button"
-          onClick={() => setOpen((o) => !o)}
+          onClick={onToggle}
           aria-expanded={open}
           aria-label={open ? `Hide ${label}` : `Show ${label}`}
           className="border-border flex min-h-11 shrink-0 items-center justify-between gap-2 border-t px-4 py-2"
