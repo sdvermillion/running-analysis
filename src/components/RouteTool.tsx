@@ -245,9 +245,24 @@ function RouteWorkspace({
   const [activityType, setActivityType] = useState<"run" | "walk">("run");
   const [hoverKm, setHoverKm] = useState<number | null>(null);
   const chartRef = useRef<RouteChartHandle>(null);
-  // Phones: the elevation strip can be swiped down out of the way to show more map.
-  const [chartHidden, setChartHidden] = useState(false);
+  // Phones: one swipe axis drives the whole bottom stack. 0 = elevation strip
+  // hidden (just its handle), 1 = strip shown + stats peeking, 2 = stats open.
+  const [level, setLevel] = useState<0 | 1 | 2>(1);
+  const stepLevel = (d: 1 | -1) => setLevel((l) => Math.max(0, Math.min(2, l + d)) as 0 | 1 | 2);
+  const chartHidden = level === 0;
   const chartSwipeY = useRef<number | null>(null);
+  // The strip overlays the map on phones (so hiding it never resizes the map);
+  // publish its height so the stats sheet and map controls can sit above it.
+  const rootRef = useRef<HTMLDivElement>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const root = rootRef.current;
+    const strip = stripRef.current;
+    if (!root || !strip) return;
+    const ro = new ResizeObserver(() => root.style.setProperty("--strip-h", `${strip.getBoundingClientRect().height}px`));
+    ro.observe(strip);
+    return () => ro.disconnect();
+  }, []);
   // Imports sit end-to-end as clips on one "layer" track (placeImportedRoutes),
   // starting at layerOffsetKm on the reference route's km axis; reordering is
   // just reordering the importedRoutes array.
@@ -345,12 +360,13 @@ function RouteWorkspace({
     // every panel floats over it; --chart-h is how much of the bottom the
     // elevation card covers, so map controls and attribution sit above it.
     <div
+      ref={rootRef}
       className={cn(
-        "relative flex h-[100dvh] w-screen flex-col overflow-hidden sm:block",
+        "relative h-[100dvh] w-screen overflow-hidden",
         hasImports ? "sm:[--chart-h:19rem]" : "sm:[--chart-h:12.75rem]",
       )}
     >
-      <div className="relative min-h-[45%] flex-1 sm:absolute sm:inset-0 sm:min-h-0">
+      <div className="absolute inset-0">
         <RouteToolMapLoader
           route={route}
           startKm={range.startKm}
@@ -379,6 +395,9 @@ function RouteWorkspace({
             inside the map's own box so it always opens from the exact seam with
             the chart below. */}
         <MobileStatsDrawer
+          open={level === 2}
+          onToggle={() => setLevel((l) => (l === 2 ? 1 : 2))}
+          onStep={stepLevel}
           label={hasImports ? "imported routes" : "selected section"}
           peek={
             hasImports ? (
@@ -394,12 +413,12 @@ function RouteWorkspace({
 
       {/* The elevation card. Phones: a flat strip under the map. sm+: a floating
           card along the bottom. */}
-      <div className="bg-card text-card-foreground border-t max-sm:max-h-[55%] max-sm:overflow-y-auto max-sm:pb-[env(safe-area-inset-bottom)] sm:panel sm:animate-in sm:fade-in-0 sm:slide-in-from-bottom-2 sm:absolute sm:right-6 sm:bottom-6 sm:left-6 sm:z-10 sm:border-t-0">
+      <div ref={stripRef} className="bg-card text-card-foreground border-t max-sm:absolute max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-20 max-sm:max-h-[55%] max-sm:overflow-y-auto max-sm:pb-[env(safe-area-inset-bottom)] sm:panel sm:animate-in sm:fade-in-0 sm:slide-in-from-bottom-2 sm:absolute sm:right-6 sm:bottom-6 sm:left-6 sm:z-10 sm:border-t-0">
         <button
           type="button"
           aria-expanded={!chartHidden}
           aria-label={chartHidden ? "Show elevation chart" : "Hide elevation chart"}
-          onClick={() => setChartHidden((h) => !h)}
+          onClick={() => setLevel((l) => (l === 0 ? 1 : 0))}
           onTouchStart={(e) => {
             chartSwipeY.current = e.touches[0].clientY;
           }}
@@ -408,10 +427,11 @@ function RouteWorkspace({
             chartSwipeY.current = null;
             if (y0 == null) return;
             const dy = e.changedTouches[0].clientY - y0;
-            if (dy > 24) setChartHidden(true);
-            else if (dy < -24) setChartHidden(false);
-            // A swipe also fires a click on release; swallow it so it doesn't toggle back.
-            if (Math.abs(dy) > 24) e.preventDefault();
+            if (Math.abs(dy) > 24) {
+              stepLevel(dy > 0 ? -1 : 1);
+              // A swipe also fires a click on release; swallow it so it doesn't toggle back.
+              e.preventDefault();
+            }
           }}
           className="flex min-h-9 w-full touch-none items-center justify-center gap-2 sm:hidden"
         >
