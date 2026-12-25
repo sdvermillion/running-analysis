@@ -5,6 +5,7 @@ import { HANDLE_MARGIN_PX } from "@/components/RouteElevationSelector";
 import { ClipBadge } from "@/components/ImportedRouteComparisonPanel";
 import {
   placeImportedRoutes,
+  type CascadeGhost,
   type ImportedRoute,
   type PlacedImportedRoute,
 } from "@/lib/importedRoute";
@@ -23,6 +24,8 @@ export interface ImportedRouteLayerProps {
   // Where each import's effort lands on the reference chart; dotted connectors
   // join these to the clip cards below.
   spans?: { id: string; startKm: number; endKm: number }[];
+  // Muted repeats of the imports after the real ones (the cascade); drawn only.
+  ghosts?: CascadeGhost[];
   onLayerOffsetChange: (next: number) => void;
   className?: string;
 }
@@ -45,6 +48,7 @@ export default function ImportedRouteLayer({
   routes,
   layerOffsetKm,
   spans = [],
+  ghosts = [],
   onLayerOffsetChange,
   className,
 }: ImportedRouteLayerProps) {
@@ -261,11 +265,59 @@ export default function ImportedRouteLayer({
             );
           })}
         </svg>
+        {/* The cascade: muted copies of the imports' own colours. */}
+        <div aria-hidden className="pointer-events-none absolute inset-0 opacity-40">
+          {ghosts.map((g, gi) => {
+            const hex = CLIP_PALETTE[g.sourceIndex % CLIP_PALETTE.length].hex;
+            const left = kmToPct(g.startKm);
+            return (
+              <div
+                key={`ghost-card-${gi}`}
+                className="absolute inset-y-0 rounded-md border-[1.5px] border-dashed"
+                style={{
+                  left: `${left}%`,
+                  width: `${Math.max(kmToPct(g.endKm) - left, 0)}%`,
+                  borderColor: hex,
+                  backgroundColor: `color-mix(in srgb, ${hex} var(--clip-card-mix), var(--muted))`,
+                }}
+              />
+            );
+          })}
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full">
+            {ghosts.map((g, gi) => {
+              const hex = CLIP_PALETTE[g.sourceIndex % CLIP_PALETTE.length].hex;
+              return (
+                <path
+                  key={`ghost-${gi}`}
+                  d={clipPath(g)}
+                  vectorEffect="non-scaling-stroke"
+                  strokeWidth={2}
+                  stroke={hex}
+                  style={{ fill: `color-mix(in srgb, ${hex} var(--clip-fill-mix), transparent)` }}
+                />
+              );
+            })}
+          </svg>
+          {ghosts.map((g, gi) => {
+            const left = kmToPct(g.startKm);
+            return (
+              <span
+                key={`ghost-label-${gi}`}
+                className="text-foreground absolute top-1.5 overflow-hidden px-1.5 text-xs font-semibold whitespace-nowrap"
+                style={{ left: `${left}%`, width: `${Math.max(kmToPct(g.endKm) - left, 0)}%` }}
+              >
+                ×{g.copyIndex + 1}
+              </span>
+            );
+          })}
+        </div>
         {/* Empty remainder: where nothing has been imported yet. */}
         {(() => {
-          const lastEnd = placed.length
-            ? placed[placed.length - 1].endKm
-            : view.startKm;
+          const lastEnd = ghosts.length
+            ? ghosts[ghosts.length - 1].endKm
+            : placed.length
+              ? placed[placed.length - 1].endKm
+              : view.startKm;
           const left = Math.min(100, kmToPct(Math.max(lastEnd, view.startKm)));
           const right = kmToPct(view.endKm);
           return right - left > 1 ? (

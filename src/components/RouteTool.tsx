@@ -21,7 +21,17 @@ import { DEFAULT_VIEW, type MapViewSettings } from "@/lib/viewSettings";
 import ReferenceEmptyState from "@/components/ReferenceEmptyState";
 import type { CameraRequest } from "@/components/RouteToolMap";
 import { computeSegmentStats } from "@/lib/routeSegmentStats";
-import { importedRouteTotalKm, importedSequenceSpans, renameImportedRoute, type ImportedRoute } from "@/lib/importedRoute";
+import EqualEffortControl from "@/components/EqualEffortControl";
+import {
+  cascadeGhosts,
+  equalEffortRoutes,
+  findEfficiencyOffset,
+  importedRouteTotalKm,
+  importedSequenceSpans,
+  renameImportedRoute,
+  splitPoints,
+  type ImportedRoute,
+} from "@/lib/importedRoute";
 import { cn } from "@/lib/utils";
 import { buildReferenceRoute, type ReferenceRoute } from "@/lib/referenceRoute";
 import type { GpxFile } from "@/lib/doc/types";
@@ -294,6 +304,16 @@ function RouteWorkspace({
     [route, importedRoutes, layerOffsetKm],
   );
 
+  // The cascade (muted repeats of the imports until the route is full) is a
+  // view over the imports, not extra entries in the list.
+  const [cascadeOn, setCascadeOn] = useState(false);
+  const cascade = useMemo(
+    () => (cascadeOn ? cascadeGhosts(route, importedRoutes, layerOffsetKm) : { ghosts: [], sets: 0 }),
+    [cascadeOn, route, importedRoutes, layerOffsetKm],
+  );
+  const [notice, setNotice] = useState<string | null>(null);
+  const splitKms = useMemo(() => splitPoints(importedSpans, totalKm), [importedSpans, totalKm]);
+
   const frame = (next: Range) => {
     chartRef.current?.showRange(next.startKm, next.endKm);
     setCameraRequest({ kind: "selection", id: Date.now() });
@@ -304,6 +324,28 @@ function RouteWorkspace({
   const removeImportedRoute = (id: string) => onImportedRoutesChange((rs) => rs.filter((r) => r.id !== id));
   const renameImportedRoutes = (id: string, name: string) =>
     onImportedRoutesChange((rs) => renameImportedRoute(rs, id, name));
+
+  const findEfficiency = (kind: "highest" | "lowest") => {
+    const km = findEfficiencyOffset(route, importedRoutes, kind);
+    if (km === null) {
+      setNotice("These imports take more effort than this route, so they can't be positioned on it.");
+      return;
+    }
+    setNotice(null);
+    onLayerOffsetChange(km);
+  };
+  const createEqualEffort = (count: number, type: "run" | "walk") => {
+    setNotice(null);
+    setLayerOffsetKm(0);
+    onImportedRoutesChange(equalEffortRoutes(route, count, type));
+  };
+  const splitAtImports = () =>
+    dispatch({
+      type: "splitMany",
+      id: activeId,
+      atKms: splitKms,
+      ids: Array.from({ length: splitKms.length + 1 }, () => crypto.randomUUID()),
+    });
 
   const hasImports = importedRoutes.length > 0;
   const activeFile = files.find((f) => f.id === activeId);
@@ -318,6 +360,15 @@ function RouteWorkspace({
       onRemove={removeImportedRoute}
       onRename={renameImportedRoutes}
       onReorder={onImportedRoutesChange}
+      cascadeOn={cascadeOn}
+      cascadeSets={cascade.sets}
+      onCascadeToggle={() => setCascadeOn((on) => !on)}
+      onFindEfficiency={findEfficiency}
+      canSplit={splitKms.length > 0}
+      onSplitAtImports={splitAtImports}
+      activityType={activityType}
+      onCreateEqualEffort={createEqualEffort}
+      notice={notice}
     />
   );
   const segmentStats = (
@@ -344,11 +395,22 @@ function RouteWorkspace({
     />
   );
   const importControl = (
-    <ImportRouteControl
-      referenceName={route.name}
-      unit={unit}
-      onAdd={addImportedRoute}
-    />
+    <div className="flex flex-col gap-2">
+      <ImportRouteControl
+        referenceName={route.name}
+        unit={unit}
+        onAdd={addImportedRoute}
+      />
+      {!hasImports && (
+        <EqualEffortControl
+          variant="button"
+          referenceName={route.name}
+          defaultActivityType={activityType}
+          replacesImports={false}
+          onCreate={createEqualEffort}
+        />
+      )}
+    </div>
   );
   const filesProps = { files, activeId, canUndo, canRedo, dispatch, totalKm, unit, importControl };
 
@@ -479,6 +541,7 @@ function RouteWorkspace({
                     routes={importedRoutes}
                     layerOffsetKm={layerOffsetKm}
                     spans={importedSpans}
+                    ghosts={cascade.ghosts}
                     onLayerOffsetChange={onLayerOffsetChange}
                     className="size-full"
                   />

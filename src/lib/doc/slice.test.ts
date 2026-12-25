@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { haversineKm } from "@/lib/geo";
-import { cropFile, cumulativeKm, fractionalIndexAtKm, locateOnFile, pointAtIndex, splitFile, splitName } from "./slice";
+import { cropFile, cumulativeKm, fractionalIndexAtKm, locateOnFile, pointAtIndex, splitFile, splitFileMany, splitName } from "./slice";
 import type { GpxFile } from "./types";
 import { initialWorkspace, workspaceReducer } from "./workspace";
 
@@ -230,5 +230,27 @@ describe("crop and split in the workspace", () => {
     expect(workspaceReducer(start, { type: "crop", id: "r", startKm: 1, endKm: 1 })).toBe(start);
     expect(workspaceReducer(start, { type: "split", id: "r", atKm: 0, ids: ["a", "b"] })).toBe(start);
     expect(workspaceReducer(start, { type: "split", id: "nope", atKm: KM, ids: ["a", "b"] })).toBe(start);
+  });
+});
+
+describe("splitFileMany", () => {
+  it("cuts at every distance, keeping the total length", () => {
+    const pieces = splitFileMany(file(), [KM * 1.5, KM * 3], ["a", "b", "c"])!;
+    expect(pieces.map((p) => p.id)).toEqual(["a", "b", "c"]);
+    const lens = pieces.map((p) => cumulativeKm(p.segments.flat()).at(-1)!);
+    expect(lens[0]).toBeCloseTo(KM * 1.5, 4);
+    expect(lens[1]).toBeCloseTo(KM * 1.5, 4);
+    expect(lens.reduce((a, b) => a + b, 0)).toBeCloseTo(KM * 4, 4);
+  });
+
+  it("is one undo step in the workspace", () => {
+    const added = workspaceReducer(initialWorkspace, { type: "add", files: [file()] });
+    const split = workspaceReducer(added, { type: "splitMany", id: "f", atKms: [KM, KM * 2], ids: ["a", "b", "c"] });
+    expect(split.files.map((f) => f.id)).toEqual(["a", "b", "c"]);
+    expect(workspaceReducer(split, { type: "undo" }).files.map((f) => f.id)).toEqual(["f"]);
+  });
+
+  it("returns null when no cut is inside the route", () => {
+    expect(splitFileMany(file(), [0, 999], ["a", "b"])).toBeNull();
   });
 });

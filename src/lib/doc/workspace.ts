@@ -1,6 +1,6 @@
 import type { GpxPoint } from "@/lib/gpx/parseGpx";
 import { mergeFiles } from "./merge";
-import { cropFile, splitFile } from "./slice";
+import { cropFile, splitFile, splitFileMany } from "./slice";
 import type { GpxFile, GpxWaypoint } from "./types";
 
 // Per-file line colors on the map, cycled by add order.
@@ -47,6 +47,9 @@ export type WorkspaceAction =
   // Replaces the file with two files cut at a distance along it (ids for the
   // two new files), the first becoming active.
   | { type: "split"; id: string; atKm: number; ids: [string, string] }
+  // Like split, at several distances at once (one undo step). `ids` has one id
+  // per resulting piece (cuts + 1).
+  | { type: "splitMany"; id: string; atKms: number[]; ids: string[] }
   | { type: "addWaypoint"; id: string; waypoint: GpxWaypoint }
   | { type: "updateWaypoint"; id: string; index: number; patch: Partial<GpxWaypoint> }
   | { type: "removeWaypoint"; id: string; index: number }
@@ -174,6 +177,15 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
     case "split": {
       const idx = files.findIndex((f) => f.id === action.id);
       const pieces = idx === -1 ? null : splitFile(files[idx], action.atKm, action.ids);
+      if (!pieces) return state;
+      return commit(state, {
+        files: [...files.slice(0, idx), ...pieces, ...files.slice(idx + 1)],
+        activeId: pieces[0].id,
+      });
+    }
+    case "splitMany": {
+      const idx = files.findIndex((f) => f.id === action.id);
+      const pieces = idx === -1 ? null : splitFileMany(files[idx], action.atKms, action.ids);
       if (!pieces) return state;
       return commit(state, {
         files: [...files.slice(0, idx), ...pieces, ...files.slice(idx + 1)],

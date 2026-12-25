@@ -1,8 +1,9 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { GripVertical, Info, Pencil, Trash2 } from "lucide-react";
+import { GripVertical, Info, Pencil, Repeat, Scissors, Trash2, TrendingDown, TrendingUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import EqualEffortControl from "@/components/EqualEffortControl";
 import { Input } from "@/components/ui/input";
 import ShareMenu from "@/components/ShareMenu";
 import type { GpxFile } from "@/lib/doc/types";
@@ -31,6 +32,19 @@ export interface ImportedRouteComparisonPanelProps {
   onRemove: (id: string) => void;
   onRename: (id: string, name: string) => void;
   onReorder: (next: ImportedRoute[]) => void;
+  // Analysis tools.
+  cascadeOn: boolean;
+  // How many times the set's effort fits the reference (0 when off).
+  cascadeSets: number;
+  onCascadeToggle: () => void;
+  onFindEfficiency: (kind: "highest" | "lowest") => void;
+  // False when no import boundary lies inside the route.
+  canSplit: boolean;
+  onSplitAtImports: () => void;
+  activityType: "run" | "walk";
+  onCreateEqualEffort: (count: number, activityType: "run" | "walk") => void;
+  // Shown under the tools when something couldn't be done.
+  notice?: string | null;
   className?: string;
 }
 
@@ -120,6 +134,15 @@ export default function ImportedRouteComparisonPanel({
   onRemove,
   onRename,
   onReorder,
+  cascadeOn,
+  cascadeSets,
+  onCascadeToggle,
+  onFindEfficiency,
+  canSplit,
+  onSplitAtImports,
+  activityType,
+  onCreateEqualEffort,
+  notice,
   className,
 }: ImportedRouteComparisonPanelProps) {
   const rowRefs = useRef(new Map<string, HTMLLIElement>());
@@ -192,6 +215,64 @@ export default function ImportedRouteComparisonPanel({
           </PopoverContent>
         </Popover>
       </div>
+
+      <div className="mb-2 flex flex-wrap items-center gap-0.5" role="toolbar" aria-label="Import tools">
+        <Button
+          variant={cascadeOn ? "secondary" : "ghost"}
+          size="icon-sm"
+          aria-pressed={cascadeOn}
+          onClick={onCascadeToggle}
+          aria-label="Repeat the imports until they fill the route"
+          title="Cascade: repeat until the route is full"
+        >
+          <Repeat className="size-4" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          onClick={() => onFindEfficiency("highest")}
+          aria-label="Move the imports to where they are most efficient"
+          title="Slide to highest efficiency"
+        >
+          <TrendingUp className="size-4" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          onClick={() => onFindEfficiency("lowest")}
+          aria-label="Move the imports to where they are least efficient"
+          title="Slide to lowest efficiency"
+        >
+          <TrendingDown className="size-4" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          disabled={!canSplit}
+          onClick={onSplitAtImports}
+          aria-label="Split the reference route at the imports' boundaries"
+          title="Split reference at imports"
+        >
+          <Scissors className="size-4" />
+        </Button>
+        <EqualEffortControl
+          referenceName={reference.name}
+          defaultActivityType={activityType}
+          replacesImports
+          onCreate={onCreateEqualEffort}
+        />
+      </div>
+      {cascadeOn && cascadeSets > 0 && (
+        <p className="font-display mb-2 text-sm" role="status">
+          <span className="font-bold tabular-nums">≈ {cascadeSets.toFixed(cascadeSets < 10 ? 1 : 0)}×</span>{" "}
+          <span className="text-muted-foreground font-sans">this set fills the route</span>
+        </p>
+      )}
+      {notice && (
+        <p className="text-muted-foreground mb-2 text-sm" role="status">
+          {notice}
+        </p>
+      )}
 
       <ul className="border-border flex flex-col border-t" aria-label="Imported routes, in track order">
         {routes.map((route, i) => {
