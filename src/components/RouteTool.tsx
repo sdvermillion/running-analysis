@@ -28,7 +28,7 @@ import type { GpxFile } from "@/lib/doc/types";
 import { useRestoreWorkspace } from "@/components/useRestoreWorkspace";
 import { useWorkspaceAutosave } from "@/components/useWorkspaceAutosave";
 import { useExternalRoutes } from "@/components/useExternalRoutes";
-import { X } from "lucide-react";
+import { ChevronDown, X } from "lucide-react";
 import { initialWorkspace, workspaceReducer, type WorkspaceAction } from "@/lib/doc/workspace";
 import { formatDistance, type Unit } from "@/lib/format";
 import type { ShareSnapshot } from "@/lib/share/snapshot";
@@ -245,6 +245,9 @@ function RouteWorkspace({
   const [activityType, setActivityType] = useState<"run" | "walk">("run");
   const [hoverKm, setHoverKm] = useState<number | null>(null);
   const chartRef = useRef<RouteChartHandle>(null);
+  // Phones: the elevation strip can be swiped down out of the way to show more map.
+  const [chartHidden, setChartHidden] = useState(false);
+  const chartSwipeY = useRef<number | null>(null);
   // Imports sit end-to-end as clips on one "layer" track (placeImportedRoutes),
   // starting at layerOffsetKm on the reference route's km axis; reordering is
   // just reordering the importedRoutes array.
@@ -392,6 +395,37 @@ function RouteWorkspace({
       {/* The elevation card. Phones: a flat strip under the map. sm+: a floating
           card along the bottom. */}
       <div className="bg-card text-card-foreground border-t max-sm:max-h-[55%] max-sm:overflow-y-auto max-sm:pb-[env(safe-area-inset-bottom)] sm:panel sm:animate-in sm:fade-in-0 sm:slide-in-from-bottom-2 sm:absolute sm:right-6 sm:bottom-6 sm:left-6 sm:z-10 sm:border-t-0">
+        <button
+          type="button"
+          aria-expanded={!chartHidden}
+          aria-label={chartHidden ? "Show elevation chart" : "Hide elevation chart"}
+          onClick={() => setChartHidden((h) => !h)}
+          onTouchStart={(e) => {
+            chartSwipeY.current = e.touches[0].clientY;
+          }}
+          onTouchEnd={(e) => {
+            const y0 = chartSwipeY.current;
+            chartSwipeY.current = null;
+            if (y0 == null) return;
+            const dy = e.changedTouches[0].clientY - y0;
+            if (dy > 24) setChartHidden(true);
+            else if (dy < -24) setChartHidden(false);
+            // A swipe also fires a click on release; swallow it so it doesn't toggle back.
+            if (Math.abs(dy) > 24) e.preventDefault();
+          }}
+          className="flex min-h-9 w-full touch-none items-center justify-center gap-2 sm:hidden"
+        >
+          <span className="bg-border h-1 w-9 rounded-full" aria-hidden />
+          {chartHidden && <span className="text-muted-foreground text-xs font-medium">Elevation</span>}
+          <ChevronDown className={cn("text-muted-foreground size-4 transition-transform", chartHidden && "rotate-180")} aria-hidden />
+        </button>
+        <div
+          className={cn(
+            "max-sm:grid max-sm:transition-[grid-template-rows] max-sm:duration-300 max-sm:ease-out motion-reduce:transition-none",
+            chartHidden ? "max-sm:grid-rows-[0fr]" : "max-sm:grid-rows-[1fr]",
+          )}
+        >
+        <div className="max-sm:min-h-0 max-sm:overflow-hidden" inert={chartHidden}>
         <div className="flex items-center gap-4 px-5 pt-3 max-sm:justify-end max-sm:px-2 max-sm:pt-1">
           <h3 className="eyebrow text-muted-foreground min-w-0 truncate text-xs max-sm:hidden">
             {hasImports ? `${route.name} · Elevation, with imported efforts mapped on` : "Elevation · coloured by slope"}
@@ -458,6 +492,8 @@ function RouteWorkspace({
               )
             }
           />
+        </div>
+        </div>
         </div>
       </div>
     </div>
