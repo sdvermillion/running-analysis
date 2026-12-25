@@ -311,6 +311,10 @@ function RouteWorkspace({
     () => (cascadeOn ? cascadeGhosts(route, importedRoutes, layerOffsetKm) : { ghosts: [], sets: 0 }),
     [cascadeOn, route, importedRoutes, layerOffsetKm],
   );
+  const ghostSpans = useMemo(
+    () => cascade.ghosts.map((g) => ({ startKm: g.refStartKm, endKm: g.refEndKm, sourceIndex: g.sourceIndex })),
+    [cascade],
+  );
   const [notice, setNotice] = useState<string | null>(null);
   const splitKms = useMemo(() => splitPoints(importedSpans, totalKm), [importedSpans, totalKm]);
 
@@ -436,6 +440,7 @@ function RouteWorkspace({
           unit={unit}
           hoverKm={hoverKm}
           importedSpans={importedSpans}
+          ghostSpans={ghostSpans}
           otherFiles={otherFiles}
           edit={edit}
           view={view}
@@ -530,6 +535,7 @@ function RouteWorkspace({
             onHoverKm={setHoverKm}
             onViewChange={setImportedView}
             importedSpans={importedSpans}
+            ghostSpans={ghostSpans}
             below={
               hasImports && (
                 <div className="relative mt-8 h-16 max-sm:mt-6 max-sm:h-14">

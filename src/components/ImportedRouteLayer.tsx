@@ -191,6 +191,33 @@ export default function ImportedRouteLayer({
         aria-hidden
         className="pointer-events-none absolute inset-x-0 bottom-full h-8 w-full max-sm:h-6 overflow-visible"
       >
+        {ghosts.map((g, gi) => {
+          const hex = CLIP_PALETTE[g.sourceIndex % CLIP_PALETTE.length].hex;
+          return (
+            <g key={`ghost-conn-${gi}`} opacity={0.45}>
+              <polygon
+                points={`${kmToPct(g.refStartKm)},0 ${kmToPct(g.refEndKm)},0 ${kmToPct(g.endKm)},100 ${kmToPct(g.startKm)},100`}
+                style={{ fill: `color-mix(in srgb, ${hex} var(--clip-band-mix), transparent)` }}
+              />
+              {[
+                [g.refStartKm, g.startKm],
+                [g.refEndKm, g.endKm],
+              ].map(([from, to], k) => (
+                <line
+                  key={k}
+                  x1={kmToPct(from)}
+                  y1={0}
+                  x2={kmToPct(to)}
+                  y2={100}
+                  stroke={hex}
+                  strokeWidth={1.5}
+                  strokeDasharray="2 3"
+                  vectorEffect="non-scaling-stroke"
+                />
+              ))}
+            </g>
+          );
+        })}
         {placed.flatMap((p, i) => {
           const span = spans.find((sp) => sp.id === p.route.id);
           if (!span) return [];

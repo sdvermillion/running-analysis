@@ -229,6 +229,8 @@ export interface RouteElevationSelectorProps {
   // importedSequenceSpans), in clip order — tinted with the clip's own color
   // so it's clear which part of the reference the imported effort covers.
   importedSpans?: ImportedRouteSpan[];
+  // The cascade's repeats of those spans, drawn as muted washes in the same colours.
+  ghostSpans?: { startKm: number; endKm: number; sourceIndex: number }[];
   // Classes for the chart area itself (its height); the root also holds the
   // optional `below` row and the distance ruler.
   chartClassName?: string;
@@ -287,6 +289,7 @@ export default function RouteElevationSelector({
   onHoverKm,
   onViewChange,
   importedSpans,
+  ghostSpans,
   chartClassName,
   below,
 }: RouteElevationSelectorProps) {
@@ -566,6 +569,15 @@ export default function RouteElevationSelector({
     }))
     .filter(({ span }) => span.endKm >= view.startKm && span.startKm <= view.endKm);
 
+  const visibleGhosts = (ghostSpans ?? [])
+    .map((g) => ({
+      g,
+      palette: CLIP_PALETTE[g.sourceIndex % CLIP_PALETTE.length],
+      leftPct: clampPct(kmToPct(g.startKm)),
+      rightPct: clampPct(kmToPct(g.endKm)),
+    }))
+    .filter(({ g }) => g.endKm >= view.startKm && g.startKm <= view.endKm);
+
   // Mouse-hover crosshair: distance + elevation at the cursor, mirrored as a
   // dot on the map (onHoverKm). Mouse only — on touch every contact is a
   // drag or pan — and hidden while dragging or panning.
@@ -655,6 +667,17 @@ export default function RouteElevationSelector({
         {/* Converted span of each imported clip: tinted wash plus a solid
             baseline bar in the clip's color. Purely visual and below the
             selection frame/handles, so it never intercepts their drags. */}
+        {visibleGhosts.map(({ palette, leftPct, rightPct }, i) => (
+          <div
+            key={`ghost-${i}`}
+            aria-hidden
+            className={cn("pointer-events-none absolute inset-y-0 opacity-45", palette.span)}
+            style={{ left: `${leftPct}%`, width: `${rightPct - leftPct}%` }}
+          >
+            <div className={cn("absolute inset-x-0 top-0 h-0.5", palette.dot)} />
+            <div className={cn("absolute inset-x-0 bottom-0 h-0.5", palette.dot)} />
+          </div>
+        ))}
         {visibleSpans.map(({ span, index, palette, leftPct, rightPct }) => (
           <div
             key={span.id}

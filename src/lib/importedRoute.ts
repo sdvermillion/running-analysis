@@ -146,6 +146,9 @@ export interface CascadeGhost {
   // Raw-distance placement on the strip, continuing after the real imports.
   startKm: number;
   endKm: number;
+  // Where this copy's effort lands on the reference route.
+  refStartKm: number;
+  refEndKm: number;
 }
 
 export interface Cascade {
@@ -195,7 +198,7 @@ export function cascadeGhosts(reference: ReferenceRoute, routes: ImportedRoute[]
     const spans = importedSequenceSpans(reference, routes, landing);
     let copyEfd = 0;
     let covered = 0;
-    const pieces: { route: ImportedRoute; index: number }[] = [];
+    const pieces: { route: ImportedRoute; index: number; span: ImportedRouteSpan }[] = [];
     routes.forEach((route, i) => {
       const span = spans[i];
       const cost = importedRouteTotalCostJPerKg(route);
@@ -205,14 +208,22 @@ export function cascadeGhosts(reference: ReferenceRoute, routes: ImportedRoute[]
       const fraction = span.startKm >= reference.totalKm - eps ? 0 : cost > 0 ? Math.min(1, (endCost - startCost) / cost) : 1;
       copyEfd += efd;
       covered += efd * fraction;
-      if (fraction > eps) pieces.push({ route: truncateByEffort(route, fraction), index: i });
+      if (fraction > eps) pieces.push({ route: truncateByEffort(route, fraction), index: i, span });
     });
     sets += covered / setEfd;
     const next = spans[spans.length - 1].endKm;
     if (copy > 0) {
       for (const p of pieces) {
         const len = importedRouteTotalKm(p.route);
-        ghosts.push({ route: p.route, sourceIndex: p.index, copyIndex: copy, startKm: stripKm, endKm: stripKm + len });
+        ghosts.push({
+          route: p.route,
+          sourceIndex: p.index,
+          copyIndex: copy,
+          startKm: stripKm,
+          endKm: stripKm + len,
+          refStartKm: p.span.startKm,
+          refEndKm: p.span.endKm,
+        });
         stripKm += len;
       }
     }

@@ -47,6 +47,8 @@ export interface RouteToolMapProps {
   // in clip order — drawn in the clip's own color, like the elevation chart's
   // highlight.
   importedSpans?: ImportedRouteSpan[];
+  // The cascade's repeats, drawn as thinner, fainter lines in the same colours.
+  ghostSpans?: { startKm: number; endKm: number; sourceIndex: number }[];
   // Other visible workspace files, drawn in their own color under the route.
   otherFiles?: GpxFile[];
   // Editing state and handlers; the route is read-only on the map without it.
@@ -117,6 +119,7 @@ export default function RouteToolMap({
   unit,
   hoverKm,
   importedSpans,
+  ghostSpans,
   otherFiles,
   edit,
   view,
@@ -187,6 +190,24 @@ export default function RouteToolMap({
             ],
       ),
     [route, importedSpans],
+  );
+
+  const ghostLines = useMemo(
+    () =>
+      (ghostSpans ?? []).flatMap((g, i) =>
+        g.endKm - g.startKm < MIN_SPAN_KM
+          ? []
+          : [
+              {
+                id: `ghost-${i}`,
+                color: CLIP_PALETTE[g.sourceIndex % CLIP_PALETTE.length].hex,
+                coordinates: decimate(pointsInRange(route, g.startKm, g.endKm), FULL_ROUTE_MAX_POINTS).map(
+                  ([lat, lon]): [number, number] => [lon, lat],
+                ),
+              },
+            ],
+      ),
+    [route, ghostSpans],
   );
 
   const otherLines = useMemo(
@@ -267,6 +288,17 @@ export default function RouteToolMap({
               color="#0f172a"
               width={10}
               opacity={0.9}
+              interactive={false}
+            />
+          ))}
+          {ghostLines.map((line) => (
+            <MapRoute
+              key={line.id}
+              id={`imported-${line.id}`}
+              coordinates={line.coordinates}
+              color={line.color}
+              width={5}
+              opacity={0.45}
               interactive={false}
             />
           ))}
