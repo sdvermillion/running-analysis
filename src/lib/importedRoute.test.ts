@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  cascadeGhosts,
+  efficiencyOf,
+  equalEffortRoutes,
+  findEfficiencyOffset,
+  splitPoints,
   importedRouteEfdKm,
   importedRouteTotalKm,
+  importedRouteTotalCostJPerKg,
   placeImportedRoutes,
   importedSequenceLandingKm,
   importedSequenceSpans,
@@ -217,5 +223,75 @@ describe("moveImportedRoute", () => {
     const b = makeRoute(uphill10km, { id: "b" });
     expect(moveImportedRoute([a, b], "a", -1)).toEqual([a, b]);
     expect(moveImportedRoute([a, b], "b", 1)).toEqual([a, b]);
+  });
+});
+
+describe("cascadeGhosts", () => {
+  it("repeats the set until its effort fills the reference", () => {
+    const routes = [makeRoute(flat10km, { id: "a" })];
+    const { ghosts, sets } = cascadeGhosts(reference, routes, 0);
+    expect(sets).toBeGreaterThan(5);
+    expect(ghosts.length).toBeGreaterThan(4);
+    expect(ghosts.every((g) => g.sourceIndex === 0)).toBe(true);
+    // Ghosts continue after the real route on the strip.
+    expect(ghosts[0].startKm).toBeCloseTo(10);
+    expect(ghosts[1].startKm).toBeCloseTo(ghosts[0].endKm);
+  });
+
+  it("counts sets by effort", () => {
+    const route = makeRoute(flat10km);
+    const { sets } = cascadeGhosts(reference, [route], 0);
+    expect(sets).toBeCloseTo(reference.cost.run[reference.cost.run.length - 1] / importedRouteTotalCostJPerKg(route), 3);
+  });
+
+  it("is empty with nothing imported", () => {
+    expect(cascadeGhosts(reference, [], 0)).toEqual({ ghosts: [], sets: 0 });
+  });
+});
+
+describe("findEfficiencyOffset", () => {
+  const routes = [makeRoute(flat10km)];
+  it("finds a position at least as good as any sampled one, that fits", () => {
+    const hi = findEfficiencyOffset(reference, routes, "highest")!;
+    const lo = findEfficiencyOffset(reference, routes, "lowest")!;
+    const eff = (km: number) => efficiencyOf(reference, routes, km).efficiency!;
+    expect(efficiencyOf(reference, routes, hi).fits).toBe(true);
+    expect(efficiencyOf(reference, routes, lo).fits).toBe(true);
+    expect(eff(hi)).toBeGreaterThanOrEqual(eff(lo));
+    for (let km = 0; km <= 90; km += 7) {
+      if (!efficiencyOf(reference, routes, km).fits) continue;
+      expect(eff(hi)).toBeGreaterThanOrEqual(eff(km) - 1e-6);
+      expect(eff(lo)).toBeLessThanOrEqual(eff(km) + 1e-6);
+    }
+  });
+  it("returns null when it never fits", () => {
+    const huge = makeRoute([
+      { km: 0, gradientPercent: 0, elevationM: 0 },
+      { km: 500, gradientPercent: 0, elevationM: 0 },
+    ]);
+    expect(findEfficiencyOffset(reference, [huge], "highest")).toBeNull();
+  });
+});
+
+describe("equalEffortRoutes", () => {
+  it("makes N flat routes that tile the reference by effort", () => {
+    let n = 0;
+    const eq = equalEffortRoutes(reference, 5, "run", () => `id${n++}`);
+    expect(eq).toHaveLength(5);
+    expect(new Set(eq.map((r) => importedRouteTotalKm(r))).size).toBe(1);
+    const spans = importedSequenceSpans(reference, eq, 0);
+    expect(spans[0].startKm).toBe(0);
+    expect(spans[4].endKm).toBeCloseTo(reference.totalKm, 3);
+    for (let i = 1; i < 5; i++) expect(spans[i].startKm).toBeCloseTo(spans[i - 1].endKm, 6);
+  });
+});
+
+describe("splitPoints", () => {
+  it("returns distinct interior boundaries", () => {
+    const spans = [
+      { id: "a", startKm: 0, endKm: 10 },
+      { id: "b", startKm: 10, endKm: 100 },
+    ];
+    expect(splitPoints(spans, 100)).toEqual([10]);
   });
 });

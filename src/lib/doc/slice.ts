@@ -186,3 +186,25 @@ export function locateOnFile(file: GpxFile, lat: number, lon: number): { km: num
   const km = cumulativeKm(flat)[hit.index] + haversineKm([a.lat, a.lon], [hit.point.lat, hit.point.lon]);
   return { km, distanceM: hit.distanceM };
 }
+
+// Splits `file` at every distance in `atKms` into consecutive pieces (one more
+// than the cuts that land inside the route), named "<name> (i/n)". `ids` supplies
+// an id per possible piece. Null when no cut is usable.
+export function splitFileMany(file: GpxFile, atKms: number[], ids: string[]): GpxFile[] | null {
+  const total = cumulativeKm(file.segments.flat()).at(-1) ?? 0;
+  const cuts = [...atKms]
+    .sort((a, b) => a - b)
+    .filter((km, i, all) => km >= MIN_PIECE_KM && total - km >= MIN_PIECE_KM && (i === 0 || km - all[i - 1] >= MIN_PIECE_KM));
+  if (cuts.length === 0 || ids.length < cuts.length + 1) return null;
+  const bounds = [0, ...cuts, total];
+  const pieces: GpxFile[] = [];
+  for (let i = 0; i < bounds.length - 1; i++) {
+    const lo = bounds[i];
+    const hi = bounds[i + 1];
+    const last = i === bounds.length - 2;
+    const piece = cutFile(file, lo, hi, (km) => (i === 0 ? km <= hi : last ? km > lo : km > lo && km <= hi));
+    if (!piece) return null;
+    pieces.push({ ...piece, id: ids[i], name: `${file.name} (${i + 1}/${bounds.length - 1})` });
+  }
+  return pieces;
+}
