@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ChevronUp } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -32,6 +32,11 @@ export default function MobileStatsDrawer({
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  // A vertical swipe anywhere on the sheet opens/closes it. While open, a
+  // downward swipe only closes it when the content is already scrolled to the
+  // top, so scrolling the stats still works.
+  const swipe = useRef<{ y: number; atTop: boolean } | null>(null);
+  const SWIPE_PX = 36;
 
   return (
     <div className="pointer-events-none absolute inset-0 z-20 sm:hidden">
@@ -49,9 +54,30 @@ export default function MobileStatsDrawer({
           "bg-card text-card-foreground pointer-events-auto absolute inset-x-0 bottom-0 flex flex-col rounded-t-2xl border-t shadow-[0_-8px_24px_rgb(var(--shadow-color)/0.12)] transition-[max-height] duration-300 ease-out motion-reduce:transition-none",
           open ? OPEN_HEIGHT_CLASS : COLLAPSED_HEIGHT_CLASS,
         )}
+        onTouchStart={(e) => {
+          const scroller = e.currentTarget.querySelector<HTMLElement>("[data-drawer-scroll]");
+          swipe.current = { y: e.touches[0].clientY, atTop: !scroller || scroller.scrollTop <= 0 };
+        }}
+        onTouchEnd={(e) => {
+          const start = swipe.current;
+          swipe.current = null;
+          if (!start) return;
+          const dy = e.changedTouches[0].clientY - start.y;
+          if (dy > SWIPE_PX && open && start.atTop) setOpen(false);
+          else if (dy < -SWIPE_PX && !open) setOpen(true);
+        }}
+        onTouchCancel={() => (swipe.current = null)}
       >
-        <span className="bg-border mx-auto mt-2 mb-1 h-1 w-9 shrink-0 rounded-full" aria-hidden />
-        <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+        <div className="touch-none shrink-0 py-1">
+          <span className="bg-border mx-auto mt-1 block h-1 w-9 rounded-full" aria-hidden />
+        </div>
+        <div
+          data-drawer-scroll
+          inert={!open}
+          className={cn("min-h-0 flex-1", open ? "overflow-y-auto overscroll-contain" : "overflow-hidden")}
+        >
+          {children}
+        </div>
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
