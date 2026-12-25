@@ -28,7 +28,7 @@ import type { GpxFile } from "@/lib/doc/types";
 import { useRestoreWorkspace } from "@/components/useRestoreWorkspace";
 import { useWorkspaceAutosave } from "@/components/useWorkspaceAutosave";
 import { useExternalRoutes } from "@/components/useExternalRoutes";
-import { ChevronDown, X } from "lucide-react";
+import { X } from "lucide-react";
 import { initialWorkspace, workspaceReducer, type WorkspaceAction } from "@/lib/doc/workspace";
 import { formatDistance, type Unit } from "@/lib/format";
 import type { ShareSnapshot } from "@/lib/share/snapshot";
@@ -250,7 +250,6 @@ function RouteWorkspace({
   const [level, setLevel] = useState<0 | 1 | 2>(1);
   const stepLevel = (d: 1 | -1) => setLevel((l) => Math.max(0, Math.min(2, l + d)) as 0 | 1 | 2);
   const chartHidden = level === 0;
-  const chartSwipeY = useRef<number | null>(null);
   // The strip overlays the map on phones (so hiding it never resizes the map);
   // publish its height so the stats sheet and map controls can sit above it.
   const rootRef = useRef<HTMLDivElement>(null);
@@ -414,31 +413,6 @@ function RouteWorkspace({
       {/* The elevation card. Phones: a flat strip under the map. sm+: a floating
           card along the bottom. */}
       <div ref={stripRef} className="bg-card text-card-foreground border-t max-sm:absolute max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-20 max-sm:max-h-[55%] max-sm:overflow-y-auto max-sm:pb-[env(safe-area-inset-bottom)] sm:panel sm:animate-in sm:fade-in-0 sm:slide-in-from-bottom-2 sm:absolute sm:right-6 sm:bottom-6 sm:left-6 sm:z-10 sm:border-t-0">
-        <button
-          type="button"
-          aria-expanded={!chartHidden}
-          aria-label={chartHidden ? "Show elevation chart" : "Hide elevation chart"}
-          onClick={() => setLevel((l) => (l === 0 ? 1 : 0))}
-          onTouchStart={(e) => {
-            chartSwipeY.current = e.touches[0].clientY;
-          }}
-          onTouchEnd={(e) => {
-            const y0 = chartSwipeY.current;
-            chartSwipeY.current = null;
-            if (y0 == null) return;
-            const dy = e.changedTouches[0].clientY - y0;
-            if (Math.abs(dy) > 24) {
-              stepLevel(dy > 0 ? -1 : 1);
-              // A swipe also fires a click on release; swallow it so it doesn't toggle back.
-              e.preventDefault();
-            }
-          }}
-          className="flex min-h-9 w-full touch-none items-center justify-center gap-2 sm:hidden"
-        >
-          <span className="bg-border h-1 w-9 rounded-full" aria-hidden />
-          {chartHidden && <span className="text-muted-foreground text-xs font-medium">Elevation</span>}
-          <ChevronDown className={cn("text-muted-foreground size-4 transition-transform", chartHidden && "rotate-180")} aria-hidden />
-        </button>
         <div
           className={cn(
             "max-sm:grid max-sm:transition-[grid-template-rows] max-sm:duration-300 max-sm:ease-out motion-reduce:transition-none",
