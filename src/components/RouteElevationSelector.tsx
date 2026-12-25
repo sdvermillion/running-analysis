@@ -667,7 +667,7 @@ export default function RouteElevationSelector({
         {/* Converted span of each imported clip: tinted wash plus a solid
             baseline bar in the clip's color. Purely visual and below the
             selection frame/handles, so it never intercepts their drags. */}
-        {visibleGhosts.map(({ g, palette, leftPct, rightPct }, i) => (
+        {visibleGhosts.map(({ palette, leftPct, rightPct }, i) => (
           <div
             key={`ghost-${i}`}
             aria-hidden
