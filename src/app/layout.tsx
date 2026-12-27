@@ -4,6 +4,7 @@ import { Analytics } from "@vercel/analytics/next";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import "./globals.css";
 import { THEME_INIT_SCRIPT } from "@/lib/themeScript";
+import { SITE_URL } from "@/lib/siteUrl";
 import { cn } from "@/lib/utils";
 
 // Body face: Barlow, the humanist sibling of the Barlow Condensed display face.
@@ -17,19 +18,19 @@ const barlowCondensed = Barlow_Condensed({
   variable: "--font-display",
 });
 
-const appUrl = process.env.NEXT_PUBLIC_APP_URL;
-
 const title = "RouteLab by Adventurizer";
 const description =
-  "Plan and edit GPX routes on the map, then see how far your effort carries you along real terrain.";
+  "Free GPX route editor and analyser. Plan routes on the map, read elevation and grade, and see how far your effort carries you along real terrain.";
 
 // Icons come from the app/icon.png and app/apple-icon.png file conventions,
 // the share image from app/opengraph-image.tsx, the web manifest from app/manifest.ts.
 export const metadata: Metadata = {
-  metadataBase: appUrl ? new URL(appUrl) : undefined,
-  title,
+  metadataBase: new URL(SITE_URL),
+  title: { default: title, template: "%s | RouteLab" },
   description,
-  openGraph: { title, description, siteName: "Adventurizer", type: "website" },
+  applicationName: "RouteLab",
+  alternates: { canonical: "/" },
+  openGraph: { title, description, url: "/", siteName: "Adventurizer", type: "website", locale: "en_US" },
   twitter: { card: "summary_large_image", title, description },
 };
 
