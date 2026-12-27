@@ -20,6 +20,11 @@ export default function BrandFooter({ compact = false }: { compact?: boolean }) 
     <div className={`text-muted-foreground flex items-center gap-3 text-xs ${compact ? "flex-wrap" : "flex-col sm:flex-row"}`}>
       <AdventurizerLogo className={compact ? "h-6" : "h-8"} />
       <p>&copy; {new Date().getFullYear()} Adventurizer. All rights reserved.</p>
+      {!compact && (
+        <a href="/about" className="hover:text-primary underline underline-offset-4">
+          About
+        </a>
+      )}
       <a
         href={ADVENTURIZER_INSTAGRAM_URL}
         target="_blank"
